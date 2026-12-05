@@ -8,6 +8,7 @@ const CAMPUS_DATE = z
   .describe("Campus-local date: today, tomorrow, or YYYY-MM-DD");
 
 export function registerSportsTools(tool: McpTool, service: SportsServices): void {
+  tool("sports_fitness_results", "查询本人历年体测成绩，保留官网项目名称、单项成绩和总分原文。", {}, () => service.fitnessResults());
   tool("sports_venues", "List NJU sports venues and reservable venue sites.", { sportTypeId: z.string().min(1).optional().describe("Optional numeric sport type ID") }, ({ sportTypeId }) => service.venues(sportTypeId));
   tool("sports_slots", "List current availability for one sports venue site and date.", { venueSiteId: z.string().min(1).describe("Venue-site ID returned by sports_venues"), date: CAMPUS_DATE }, ({ venueSiteId, date }) => service.slots(venueSiteId, date));
   tool("sports_reserve_link", "Return the official NJU reservation page for a chosen venue and date.", { venueSiteId: z.string().min(1).describe("Venue-site ID returned by sports_venues"), date: CAMPUS_DATE }, ({ venueSiteId, date }) => service.reservationLink(venueSiteId, date));

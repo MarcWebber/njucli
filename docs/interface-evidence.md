@@ -11,7 +11,7 @@
 | 智汇南雍 | [课程、课件、作业、测试与助教作业创建](../skills/njucli-lms/references/interfaces.md) |
 | TeX | [项目、文件、编辑与编译](../skills/njucli-tex/references/interfaces.md) |
 | 图书馆 | [书目、馆藏与借阅](#图书馆)、[预约和跨校区委托](../skills/njucli-library/references/requests.md)、[研修间预约](../skills/njucli-library-room/references/interfaces.md) |
-| 体育场馆 | [场馆、时段与预约记录](#体育场馆) |
+| 体育与体测 | [体测成绩](../skills/njucli-sports/references/fitness.md)、[场馆、时段与预约记录](#体育场馆) |
 | 校园信息 | [新闻、通知与食堂](#校园信息)；[NJU Mirror 镜像](../skills/njucli-campus/references/mirrors.md) |
 | 正版软件 | [目录与安装包](#正版软件) |
 | 南哪咸鱼 | [游客会话、分页检索与帖子详情](../skills/njucli-market/references/interfaces.md) |
