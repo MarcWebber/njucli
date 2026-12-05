@@ -3,8 +3,10 @@ import { type SportsReservationLink } from "./types.js";
 import { exchangeSportsAccessToken, type SportsIdentity } from "../../../src/auth/sports-token.js";
 import { parseCampusDate } from "../../../src/core/dates.js";
 import { SportsClient } from "./client.js";
+import { fitnessResults } from "./fitness.js";
 
 export type SportsServices = {
+  fitnessResults(): ReturnType<typeof fitnessResults>;
   venues: SportsClient["listVenues"];
   venue: SportsClient["getVenue"];
   slots: SportsClient["listSlots"];
@@ -30,6 +32,7 @@ export function createSportsServices(runtime: SkillRuntime): SportsServices {
     });
   };
   return {
+    fitnessResults: () => withBrowser("sso", session => fitnessResults(session.request)),
     venues: (sportTypeId) => withSports((client) => client.listVenues(sportTypeId)),
     venue: (venueSiteId) => withSports((client) => client.getVenue(venueSiteId)),
     slots: (venueSiteId, date) => withSports((client) => client.listSlots(venueSiteId, date)),
