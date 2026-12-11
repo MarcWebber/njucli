@@ -1,13 +1,11 @@
 import { dirname, join } from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import {
-  chromium,
-  request,
-  type APIRequestContext,
-  type APIResponse,
-  type BrowserContext,
-  type Page,
+import type {
+  APIRequestContext,
+  APIResponse,
+  BrowserContext,
+  Page,
 } from "playwright-core";
 
 import type { AccountRecord } from "../account/types.js";
@@ -25,8 +23,10 @@ const browserScope = new AsyncLocalStorage<{
 
 const CAS_HOSTS = ["authserver.nju.edu.cn", "authserver-nju-edu-cn-s.atrust.nju.edu.cn"];
 
-function proxyOptions() {
-  const value = process.env.NJUCLI_PROXY_URL?.trim();
+const loadPlaywright = () => import("playwright-core");
+
+export function proxyOptions(env = process.env) {
+  const value = env.NJUCLI_PROXY_URL?.trim();
   if (!value) return {};
   const url = new URL(value);
   return {
@@ -68,6 +68,7 @@ export async function withBrowserSession<T>(
 async function openBrowserSession(account: AccountRecord, headless: boolean): Promise<BrowserSession> {
   const cookiePath = join(account.configDir, "session-cookies.json");
   const cookies = await readJsonFile<Awaited<ReturnType<BrowserContext["cookies"]>>>(cookiePath) ?? [];
+  const { request } = await loadPlaywright();
   const context = await request.newContext({ ...proxyOptions(), storageState: { cookies, origins: [] } });
   return new BrowserSession(context, cookiePath, { headless });
 }
@@ -118,12 +119,14 @@ export class BrowserSession {
     if ("pages" in this.context && this.browser && this.browserHeadless !== headless) {
       const cookies = await this.context.cookies();
       await this.context.close();
+      const { request } = await loadPlaywright();
       this.context = await request.newContext({ ...proxyOptions(), storageState: { cookies, origins: [] } });
     }
     if (!("pages" in this.context)) {
       const previous = this.context;
       const { cookies } = await previous.storageState();
       const executablePath = process.env.NJUCLI_BROWSER_EXECUTABLE;
+      const { chromium } = await loadPlaywright();
       // Cookies are persisted separately; Chromium's profile locks must stay local to this process.
       const context = await chromium.launchPersistentContext("", {
         ...proxyOptions(),
@@ -218,6 +221,7 @@ export class BrowserSession {
     if ("pages" in this.context) await this.context.clearCookies();
     else {
       await this.context.dispose();
+      const { request } = await loadPlaywright();
       this.context = await request.newContext(proxyOptions());
     }
   }

@@ -1,5 +1,3 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { errorEnvelope } from '../core/output.js';
 import { redact } from '../core/redaction.js';
@@ -14,21 +12,20 @@ type WriteAnnotations = { destructiveHint: boolean; idempotentHint?: boolean };
 
 export type McpTool = <S extends z.ZodRawShape>(name: string, description: string, inputSchema: S, operation: (args: z.output<z.ZodObject<S>>) => Promise<unknown>, write?: WriteAnnotations) => void;
 
-export function createMcpServer(name: string, register: (tool: McpTool) => void): McpServer {
+export async function startMcp(name: string, register: (tool: McpTool) => void) {
+  const [{ McpServer }, { StdioServerTransport }] = await Promise.all([
+    import('@modelcontextprotocol/sdk/server/mcp.js'),
+    import('@modelcontextprotocol/sdk/server/stdio.js'),
+  ]);
   const server = new McpServer({ name, version: '0.1.0' });
-  const tool: McpTool = (name, description, inputSchema, operation, write) => {
+  const tool: McpTool = (toolName, description, inputSchema, operation, write) => {
     const schema = z.object(inputSchema);
     const annotations = write
       ? { readOnlyHint: false, destructiveHint: write.destructiveHint, idempotentHint: write.idempotentHint ?? false, openWorldHint: true }
       : { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
-    server.registerTool<typeof OUTPUT.outputSchema, typeof schema>(name, { description, inputSchema: schema, ...OUTPUT, annotations }, args => mcpResult(() => operation(args)));
+    server.registerTool<typeof OUTPUT.outputSchema, typeof schema>(toolName, { description, inputSchema: schema, ...OUTPUT, annotations }, args => mcpResult(() => operation(args)));
   };
   register(tool);
-  return server;
-}
-
-export async function startMcp(name: string, register: (tool: McpTool) => void): Promise<McpServer> {
-  const server = createMcpServer(name, register);
   await server.connect(new StdioServerTransport());
   return server;
 }

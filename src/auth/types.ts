@@ -1,7 +1,7 @@
 import type { AccountRecord } from "../account/types.js";
-import type { AUTH_SITES } from "./capabilities.js";
+import type { AUTH_DEPENDENCIES } from "./capabilities.js";
 
-export type AuthCapability = keyof typeof AUTH_SITES;
+export type AuthCapability = keyof typeof AUTH_DEPENDENCIES;
 
 export interface SessionMetadata {
   capability: AuthCapability;

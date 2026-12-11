@@ -1,6 +1,6 @@
 ---
 name: njucli-ehall
-description: 查询南京大学教务与网上办事大厅 (e-Hall)，包括空闲教室、课表、成绩、考试、培养方案与日历导出，办理研究生选退课、行程填报、个人资料维护及奖学金草稿填写与确认后提交。
+description: 查询南京大学教务与网上办事大厅 (e-Hall)，包括空闲教室、课表、成绩、考试、培养方案与日历导出，办理研究生选退课、网上评教、荣誉称号查询、行程填报、个人资料维护及奖学金草稿填写与确认后提交。
 ---
 
 # 教务与网上办事
@@ -110,5 +110,29 @@ njucli ehall scholarship submit 申请编号 --format json
 5. 依据回读结果报告申请编号与学校返回的审核状态。结果待确认时先查询该申请，再决定后续操作。
 
 上述确认流程同样适用于官网页面和直接接口提交。
+
+## 研究生网上评教
+
+```bash
+njucli ehall eval list --format json
+njucli ehall eval history --term 20251 --format json
+njucli ehall eval show 问卷ID --term 20251 --class 教学班ID --batch 批次ID --teacher 教师工号 --format json
+njucli ehall eval save --class 教学班ID --teacher 教师工号 --preset highest --comment "授课认真" --dry-run --format json
+njucli ehall eval submit --class 教学班ID --teacher 教师工号 --preset highest --comment "授课认真" --yes --format json
+```
+
+1. 先用 `eval list` 获取开放评教课程的 `classId`、`teacherId`、`batchId`、`questionnaireId` 和 `termId`；使用 `eval show` 读取问卷题目、各选项分值（`score`）以及已暂存明细。
+2. `eval save` 与 `eval submit` 支持 `--preset highest`（自动匹配最高分选项）或 `second-highest`、`--comment` 统一填写开放题、以及 `--input ./eval.json` 逐题覆盖 `{ answers: { [questionId]: { score, text, reason, courseCode } } }`。
+3. 先通过 `eval save --dry-run` 或不带 `--yes` 的 `eval submit` 生成打分预览并向用户确认，收到明确同意后加 `--yes`（或 MCP `confirmed=true`）提交并回读确认。
+
+## 研究生荣誉称号
+
+```bash
+njucli ehall honor list --format json
+njucli ehall honor applications --format json
+njucli ehall honor application 申请编号 --format json
+```
+
+使用 `honor list` 查看当前开放申报的个人荣誉称号，`honor applications` 与 `honor application` 查询本人申请状态、审批节点、导师/学院审核意见与佐证附件。
 
 接口字段见[接口说明](references/interfaces.md)。

@@ -301,29 +301,8 @@ function withActivityUrl(item: z.infer<typeof activity>, courseId: number) {
   return { ...item, course_id: courseId, url: `${SITE}/course/${courseId}/learning-activity#/${item.id}` };
 }
 
-export type LmsServices = Omit<LmsClient, "restoreSession">;
+export type LmsServices = ReturnType<typeof createLmsServices>;
 
-export function createLmsServices({ withBrowser }: SkillRuntime): LmsServices {
-  const withLms = <T>(operation: (client: LmsClient) => Promise<T>) =>
-    withBrowser("lms", session => operation(new LmsClient(session.request)));
-  return {
-    courses: (page, query) => withLms(client => client.courses(page, query)),
-    course: courseId => withLms(client => client.course(courseId)),
-    activities: courseId => withLms(client => client.activities(courseId)),
-    assignments: (courseId, page) => withLms(client => client.assignments(courseId, page)),
-    assignment: activityId => withLms(client => client.assignment(activityId)),
-    exams: courseId => withLms(client => client.exams(courseId)),
-    todos: () => withLms(client => client.todos()),
-    createAssignment: (courseId, input, publish, notify) => withLms(client => client.createAssignment(courseId, input, publish, notify)),
-    file: uploadId => withLms(client => client.file(uploadId)),
-    download: uploadId => withLms(client => client.download(uploadId)),
-    upload: (courseId, path) => withLms(client => client.upload(courseId, path)),
-    deleteFile: uploadId => withLms(client => client.deleteFile(uploadId)),
-    updateAssignment: (activityId, input) => withLms(client => client.updateAssignment(activityId, input)),
-    publishAssignment: (activityId, published) => withLms(client => client.publishAssignment(activityId, published)),
-    deleteAssignment: activityId => withLms(client => client.deleteAssignment(activityId)),
-    submissions: activityId => withLms(client => client.submissions(activityId)),
-    submitAssignment: (activityId, input) => withLms(client => client.submitAssignment(activityId, input)),
-    retractSubmission: (activityId, submissionId) => withLms(client => client.retractSubmission(activityId, submissionId)),
-  };
+export function createLmsServices({ withBrowser }: SkillRuntime) {
+  return <T>(operation: (client: LmsClient) => Promise<T>) => withBrowser("lms", (s) => operation(new LmsClient(s.request)));
 }

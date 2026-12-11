@@ -246,3 +246,31 @@
 著作：`title/ZZM`、`category/ZZLB`、`ranking/ZZPM`、`publisher/CBDW`、`publishedOn/CBSJ`。导师项目：`title/XMMC`、`participatedOn/CYSJ`、`hasPublication/FBJG`。
 
 验证范围见[个人资料说明](profile.md#实网验证状态)。
+
+## 研究生网上评教
+
+[官方入口](https://ehall.nju.edu.cn/appShow?appId=5051510818951157)，应用根路径为 `https://ehallapp.nju.edu.cn/gsapp/sys/wspjapp`。读取入口页 `pageMeta.params.USERID` 确认登录态后，以下接口均以表单编码 `POST` 提交。
+
+| 路径 | 参数与结果 |
+| --- | --- |
+| `modules/wspj/xskcpjwjcx.do` | `pageNumber/pageSize`；返回 `datas.xskcpjwjcx.rows`，`SFWCPJ=1` 表示已评教 |
+| `modules/ckwdpjjl/xskcpjjgcx.do` | `pageNumber/pageSize`、可选 `querySetting`（按 `XNXQDM` 过滤）；返回历史评教记录与 `ZF/ZTDM` |
+| `wspj/loadWjxx.do` | `WJWID/XNXQDM`；返回问卷 `wjList`、题目 `wjnrList`、定制选项 `wjnrxxList`、通用选项组 `wjxxzxxList` 与选课列表 `xkjgList` |
+| `wspj/loadPjjgmxxx.do` | `BJDM/PCWID/WJWID/BPRID`；返回已暂存或已提交明细 `pjjgmxList` |
+| `modules/wspj/pjjgxg.do` | `XNXQDM/BJDM/PCWID/WJWID/BPRID/BPRXM/KCDM/KCMC/BJMC/KKDW/ZTDM/ZF=0/PJJGMXJSON`；`ZTDM=0` 为暂存，`ZTDM=99` 为正式提交，`datas.pjjgxg.code=1` 成功 |
+
+`list`、`history`、`show` 的读取与历史明细解析已实网验证；`save` 与 `submit` 写入依据官方前端 `pj.js` 契约实现并支持 `--dry-run` 预览，正式窗口写入待下次开放评教期实网验收。
+
+## 研究生荣誉称号
+
+[官方入口](https://ehall.nju.edu.cn/appShow?appId=6100758033855593)，应用根路径为 `https://ehallapp.nju.edu.cn/xxfw/sys/yjsrychappnju`。入口 `pageMeta.params.userId` 提供当前学号。
+
+| 路径 | 参数与结果 |
+| --- | --- |
+| `modules/apply/xsdcxgrrychjxxx.do` | `XSBH/TJ1=3/TJ2=3/TJ3=3/FHTJ=""`；返回开放申报的个人荣誉称号列表 |
+| `modules/apply/xsdcxysqrychxx.do` | `XSBH/XSBH1`；返回本人申请列表与 `SHZT/SHZT_DISPLAY` |
+| `commoncall/callQuery/T_RYCH_GRPDXX-DATAMODEL-QUERY.do` | `requestParams={WID}`；读取申请详情、审核意见 `SHYJ` 与附件令牌 `FJ` |
+| `modules/apply/gjrychcxxygshzt.do` | `RYCHDM`；返回 `DQZTDM -> XBZTDM` 审批流转链路 |
+| `../emapcomponent/file/getUploadedAttachment/<FJ>.do` | 回读已上传佐证附件列表 |
+
+开放称号列表、本人申请列表、详情与审批流转、附件列表均已通过实网验证。

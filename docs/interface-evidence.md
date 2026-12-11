@@ -6,7 +6,8 @@
 | --- | --- |
 | 统一认证 | [登录与会话](#统一认证) |
 | 自助服务 | [证明申请、邮件领取、申请管理与云打印](../skills/njucli-self-service/references/interfaces.md) |
-| 教务与办事大厅 | [空闲教室、课表、选课、成绩、考试、培养方案、个人资料、行程登记及奖学金草稿与提交](../skills/njucli-ehall/references/interfaces.md) |
+| 教务与办事大厅 | [空闲教室、课表、选课、成绩、考试、培养方案、个人资料、行程登记、网上评教、荣誉称号及奖学金草稿与提交](../skills/njucli-ehall/references/interfaces.md) |
+| 就业信息 | [招聘岗位、简章、宣讲会、双选会、通知与就业日历](../skills/njucli-job/references/interfaces.md) |
 | 软件学院课程 | [课程、作业、名单与成绩](#软件学院课程) |
 | 智汇南雍 | [课程、课件、作业、测试与助教作业创建](../skills/njucli-lms/references/interfaces.md) |
 | TeX | [项目、文件、编辑与编译](../skills/njucli-tex/references/interfaces.md) |
