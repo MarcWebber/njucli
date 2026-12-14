@@ -55,4 +55,4 @@ njucli library email-verification --email EMAIL --format json
 
 `contacts` 返回图书馆当前的 `phoneVerified/emailVerified`。`phone-code` 只发送一次官方短信，`phone-verify` 接收用户提供的本次短信码并回读状态。`email-verification` 发送图书馆验证链接，由用户点击；只有用户明确要求读取邮件时才用已有邮箱读取本次验证邮件，并保持原有已读状态。发送请求被学校接受不代表邮件已经投递或邮箱已经验证。
 
-MCP 提供对应的 `library_` 原子工具。接口和成功验证范围见[接口说明](references/requests.md)。
+MCP 通过 `library_read` 与 `library_write` 提供对应动作（如 `search`、`holdings`、`loans`、`renew`、`reserve`、`entrust`、`cancel_request` 等，参数可用 `njucli_help` 查询）。接口和成功验证范围见[接口说明](references/requests.md)。

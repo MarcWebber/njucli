@@ -6,7 +6,7 @@
     {
       "name": "njucli",
       "source": "./",
-      "description": "统一安装南京大学校园服务 Skills 与只读 MCP 入口"
+      "description": "统一安装南京大学校园服务 Skills 与按域聚合的 MCP 入口"
     }
   ]
 }

@@ -39,6 +39,6 @@
 
 每个业务保留自己的 `SKILL.md`、代码、参考资料和模板。根包统一维护依赖、构建、安装与升级；源码编译到 `dist/`，模板随构建复制，全部 Skill 随根包分发并注册到全局 `skills/njucli/` 套件目录，命令统一使用 `njucli`。
 
-`pnpm test` 先构建，再运行真实文件锁和安装检查。安装用例将实际 tarball 安装到临时全局目录，通过 PATH 中的 `njucli` 核对各业务帮助、公开目录、模板、MCP 查询及全局套件注册；临时目录在结束后清理。校园请求另按用户授权实测并记录报告。
+`pnpm test` 先构建，再运行真实文件锁（`tests/account-lock.test.mjs`）、安装检查（`tests/cli-install.test.mjs`）和属性不变量检查（`tests/invariants.test.mjs`）。安装用例将实际 tarball 安装到临时全局目录，通过 PATH 中的 `njucli` 核对各业务帮助、公开目录、模板、38 个聚合 MCP 工具全量动作覆盖及全局套件注册；临时目录在结束后清理。校园请求另按用户授权实测并记录报告。
 
 所有评审者在每次评审（包括自评审）前须阅读并遵循根目录的 [REVIEW_RULES.md](REVIEW_RULES.md)，人工评审及任何模型、工具使用同一份规则。

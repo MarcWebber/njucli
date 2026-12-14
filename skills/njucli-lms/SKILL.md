@@ -88,6 +88,6 @@ njucli lms retract-submission ACTIVITY_ID SUBMISSION_ID --format json
 
 `SUBMISSION_ID` 来自本人的目标作业记录。撤回受作业允许撤回、截止时间及当前记录状态限制，由学校接口决定；撤回后记录可能成为草稿。教学身份不等于学生提交权限，学校拒绝时保留 `PERMISSION_DENIED`。
 
-MCP 提供对应的文件、作业管理与本人提交原子工具。批改仍使用官方活动页面。
+MCP 通过 `lms_read` 与 `lms_write` 提供课程、文件、作业管理与本人提交原子动作（参数可用 `njucli_help` 查询）。批改仍使用官方活动页面。
 
 接口与实网验证范围见[接口说明](references/interfaces.md)。

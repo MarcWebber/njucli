@@ -24,7 +24,7 @@ njucli mail send --input message.json --format json
 
 发件人使用当前绑定邮箱。`cc`、`bcc` 为邮箱地址数组，`html` 提供 HTML 正文，`attachments` 使用本地文件路径。回复邮件时，用 `mail read` 返回的 `messageId` 填写 `inReplyTo`，将原有 `references` 和该 `messageId` 合并为 `references` 数组。
 
-MCP 使用 `mail_send`，将同一份邮件 JSON 作为 `input` 传入。CLI 与 MCP 调用同一个发送方法。成功返回 SMTP 接收的 `messageId`、收件人列表和 `delivery: "smtp-accepted"`；收件箱的最终投递由邮件服务器完成。部分收件人拒收时，错误详情保留已接收和拒收地址，后续按这些结果处理。
+MCP 通过 `mail_write` 调用 `action: "send"`，将同一份邮件 JSON 作为 `input` 传入；邮箱绑定、切换与查询对应 `mail_read` 和 `mail_write`。CLI 与 MCP 调用同一个发送方法。成功返回 SMTP 接收的 `messageId`、收件人列表和 `delivery: "smtp-accepted"`；收件箱的最终投递由邮件服务器完成。部分收件人拒收时，错误详情保留已接收和拒收地址，后续按这些结果处理。
 
 ## 首次使用
 

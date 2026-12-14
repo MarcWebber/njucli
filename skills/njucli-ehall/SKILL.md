@@ -20,7 +20,7 @@ njucli ehall classrooms today --campus 3 --period 5 --building 11 --format json
 
 校区代码由 `classroom-campuses` 获取，教学楼代码由 `classroom-buildings` 获取。日期支持 `today`、`tomorrow`、`YYYY-MM-DD`，省略日期使用今天。`--period` 必填，填写单节或连续区间；结果表示整个区间均空闲，包含教室、教学楼、座位数和空闲时间。
 
-一次返回全部匹配教室，`total` 为匹配总数。只读 MCP 对应 `ehall_classroom_campuses`、`ehall_classroom_buildings`、`ehall_classrooms`。接口与验证范围见[空闲教室接口](references/interfaces.md#空闲教室)。
+一次返回全部匹配教室，`total` 为匹配总数。只读 MCP 通过 `ehall_read` 调用 `classroom_campuses`、`classroom_buildings`、`classrooms`。接口与验证范围见[空闲教室接口](references/interfaces.md#空闲教室)。
 
 ## 研究生个人资料
 
@@ -110,7 +110,7 @@ njucli ehall scholarship delete 申请编号 --yes --format json
 1. 保存草稿并回读，使用 `scholarship submit 申请编号` 获取提交预览。
 2. 向用户展示奖种、学年、等级、金额、申请理由、附件和返回的 `reviewUrl` 核对链接，请用户用对应账号进入“我的申请”核对，并明确询问“是否提交这份申请？”。
 3. 等待用户针对这份申请明确同意提交。用户提出“申请一下”时先完成草稿和上述确认步骤；内容或目标变化后重新核对并询问。
-4. 收到明确同意后执行 `njucli ehall scholarship submit 申请编号 --yes --format json`。MCP 使用 `ehall_scholarship_submit`，预览采用 `confirmed=false`，用户确认后设置 `confirmed=true`。
+4. 收到明确同意后执行 `njucli ehall scholarship submit 申请编号 --yes --format json`。MCP 通过 `ehall_write` 调用 `action: "scholarship_submit"`，预览采用 `confirmed: false`，用户确认后设置 `confirmed: true`。
 5. 依据回读结果报告申请编号与学校返回的审核状态。结果待确认时先查询该申请，再决定后续操作。
 
 上述确认流程同样适用于官网页面和直接接口提交。
@@ -127,7 +127,7 @@ njucli ehall eval submit --class 教学班ID --teacher 教师工号 --preset hig
 
 1. 先用 `eval list` 获取开放评教课程的 `classId`、`teacherId`、`batchId`、`questionnaireId` 和 `termId`；使用 `eval show` 读取问卷题目、各选项分值（`score`）以及已暂存明细。
 2. `eval save` 与 `eval submit` 支持 `--preset highest`（自动匹配最高分选项）或 `second-highest`、`--comment` 统一填写开放题、以及 `--input ./eval.json` 逐题覆盖 `{ answers: { [questionId]: { score, text, reason, courseCode } } }`。
-3. 先通过 `eval save --dry-run` 或不带 `--yes` 的 `eval submit` 生成打分预览并向用户确认，收到明确同意后加 `--yes`（或 MCP `confirmed=true`）提交并回读确认。
+3. 先通过 `eval save --dry-run` 或不带 `--yes` 的 `eval submit` 生成打分预览并向用户确认，收到明确同意后加 `--yes`（或通过 `ehall_write` 调用 `action: "eval_submit"` 并传 `confirmed: true`）提交并回读确认。
 
 ## 研究生荣誉称号
 
@@ -145,6 +145,6 @@ njucli ehall honor delete 申请编号 --yes --format json
 
 1. 先用 `honor list` 和 `honor form` 查询开放个人荣誉称号与表单模板、默认联系方式及字数限制；`honor applications` 与 `honor application` 查询本人申请状态、审批节点与附件。
 2. `honor save` 校验资格与输入后保存 `SHZT=0` 草稿（支持修改已有草稿及首次上传最多 3 个本地佐证材料），支持 `--dry-run` 预览。
-3. 使用不带 `--yes` 的 `honor submit` 展示提交预览与核对链接，确认后加 `--yes` 提交；`honor withdraw` 与 `honor delete` 分别办理已提交申请撤回与草稿删除（均需 `--yes` 或 MCP `confirmed=true`）。
+3. 使用不带 `--yes` 的 `honor submit` 展示提交预览与核对链接，确认后加 `--yes` 提交；`honor withdraw` 与 `honor delete` 分别办理已提交申请撤回与草稿删除（均需 `--yes` 或通过 `ehall_write` 传 `confirmed: true`）。
 
 接口字段见[接口说明](references/interfaces.md)。

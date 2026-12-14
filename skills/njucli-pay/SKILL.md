@@ -21,6 +21,6 @@ njucli pay bills --from 2026-10-01 --to 2026-10-15 --page 1 --format json
 
 ## MCP
 
-只读工具为 `pay_balance`、`pay_bills`，与 CLI 使用相同方法和账号会话。
+只读工具 `pay_read` 提供 `balance`、`bills` 查询，与 CLI 使用相同方法和账号会话。
 
 接口与实网范围见[接口说明](references/interfaces.md)。

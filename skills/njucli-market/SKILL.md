@@ -48,6 +48,6 @@ njucli market show '<帖子 id>' --format json
 - 助手在结果末尾用一句话交代 `scope.scannedPosts` 和 `scannedPages` 对应的扫描范围，`oldest` 与 `newest` 有值时再补充时间范围。默认搜索覆盖指定页数内的公开最新帖子。`finished=true` 表示腾讯在该次游客查询中提供的列表已到末尾；全历史覆盖需要相应接口证据。
 - 助手在用户要求继续查询时，沿用原来的板块、关键词和作者条件，并在工具调用中传入 `nextCursor`。回复聚焦新增匹配内容，说明本次追加扫描范围。
 
-MCP 提供 `market_boards`、`market_posts`、`market_search` 和 `market_show`，参数及结果与 CLI 对齐。
+MCP 通过 `market_read` 提供 `boards`、`posts`、`search` 和 `show` 查询，参数及结果与 CLI 对齐。
 
 接口及验证范围见[接口说明](references/interfaces.md)。
