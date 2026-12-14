@@ -46,4 +46,4 @@ njucli hospital hepatitis-reports --format json
 
 ## CLI 与 MCP
 
-全部命令支持 `--format json`。MCP 提供同名 `hospital_` 工具，连字符改为下划线；CLI 和 MCP 复用相同业务方法与账号会话。接口、文件下载及写入验收范围见[接口说明](references/interfaces.md)。
+全部命令支持 `--format json`。MCP 通过 `hospital_read` 与 `hospital_write` 调用，将 CLI 子命令中的连字符改为下划线作为 `action`（如 `report_download`、`insurance_records`），参数可用 `njucli_help` 查询；CLI 和 MCP 复用相同业务方法与账号会话。接口、文件下载及写入验收范围见[接口说明](references/interfaces.md)。

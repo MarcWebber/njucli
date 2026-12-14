@@ -11,7 +11,7 @@ description: 查询南京大学体测成绩、体育场馆、预约时段、本�
 njucli sports fitness-results --format json
 ```
 
-命令复用当前账号的统一认证，读取[我的体测成绩](https://ggtypt.nju.edu.cn/pft/myresult)。`items` 返回官网列出的全部学年，每条记录以官网表头为字段名，保留单项成绩、得分、等级、加分和总分原文；空白单元格保留为空字符串，总分“暂无”沿用官网状态。MCP 对应 `sports_fitness_results`。
+命令复用当前账号的统一认证，读取[我的体测成绩](https://ggtypt.nju.edu.cn/pft/myresult)。`items` 返回官网列出的全部学年，每条记录以官网表头为字段名，保留单项成绩、得分、等级、加分和总分原文；空白单元格保留为空字符串，总分“暂无”沿用官网状态。MCP 通过 `sports_read` 调用 `action: "fitness_results"`。
 
 ## 场馆登录
 
@@ -53,4 +53,4 @@ njucli sports finance TRADE_NO --format json
 
 `TRADE_NO` 来自本人 `bookings` 列表的 `tradeNo`。此命令只读取费用和订单状态，不创建订单、不付款、不取消预约。预约、验证、支付与取消在官方页面完成。
 
-当前实网已验证时段、本人订单过滤、本人订单及财务详情；MCP 提供对应查询和办理链接。详见[接口与验证边界](references/interfaces.md)。
+当前实网已验证时段、本人订单过滤、本人订单及财务详情；MCP 通过 `sports_read` 提供对应查询和办理链接。详见[接口与验证边界](references/interfaces.md)。

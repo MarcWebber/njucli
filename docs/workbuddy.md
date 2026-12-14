@@ -1,6 +1,6 @@
 # 在 WorkBuddy 中使用 NjuCLI
 
-WorkBuddy 是腾讯推出的 AI 办公工作台桌面客户端，支持 MCP（Model Context Protocol）与 Skills 扩展。免费版提供对话功能，实测默认模型为 Fast（Deepseek-V4.1-Flash）。本文介绍如何在 WorkBuddy 中配置 NjuCLI 的 MCP 查询与写入工具与 Skills 套件。
+WorkBuddy 是腾讯推出的 AI 办公工作台桌面客户端，支持 MCP（Model Context Protocol）与 Skills 扩展。免费版提供对话功能，实测默认模型为 Fast（Deepseek-V4.1-Flash）。本文介绍如何在 WorkBuddy 中配置 NjuCLI 的 MCP 聚合工具与 Skills 套件。
 
 ## 前提条件
 
@@ -14,7 +14,7 @@ WorkBuddy 是腾讯推出的 AI 办公工作台桌面客户端，支持 MCP（Mo
 
 ## 1. 安装 NjuCLI
 
-在运行 WorkBuddy 的本地计算机上打开终端，执行以下命令，一次安装 NjuCLI 并将 NjuCLI 套件注册到 WorkBuddy：
+在运行 WorkBuddy 的本地计算机上打开终端，执行以下命令，一次安装 NjuCLI 并将包含 22 个业务模块的 Skills 套件注册到 WorkBuddy：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MarcWebber/njucli/main/scripts/install.sh | NJUCLI_SKILLS_DIR=~/.workbuddy/skills bash
@@ -50,11 +50,11 @@ WorkBuddy 支持用户级与项目级两处 MCP 配置文件：
 }
 ```
 
-若出现找不到命令的情况（常见于 Windows 环境），需将 `"command"` 的值改为 `njucli` 可执行文件的绝对路径。
+Windows 等系统找不到全局命令时，将 `"command"` 的值改为 `njucli` 可执行文件的绝对路径。
 
 ### 重启与信任确认
 
-保存 `mcp.json` 后，必须完全退出 WorkBuddy 进程再重新启动客户端。
+保存 `mcp.json` 后，完全退出 WorkBuddy 进程再重新启动客户端。
 
 首次建立连接时，WorkBuddy 会弹出信任提示：
 
@@ -70,21 +70,32 @@ WorkBuddy 支持用户级与项目级两处 MCP 配置文件：
 2. 点击顶部 **Connectors** 标签。
 3. 点击右上角 **Custom connectors**，打开 **MCP Server Management** 弹窗。
 
-正常状态下 `njucli` 前显示绿点，并标注已启用的工具数量。工具数量随安装版本变化，以客户端展示为准。
+正常状态下 `njucli` 前显示绿点，并标注已启用的工具数量。当前 `njucli mcp` 按 21 个业务域读写聚合为 38 个工具（覆盖全部 329 项操作，内含 `njucli_help` 按需检索参数定义）。
 
-![MCP Server Management 中的 njucli 工具列表与数量提示](images/workbuddy/02-mcp-server-management.png)
+![MCP Server Management 中的 njucli 工具管理界面](images/workbuddy/02-mcp-server-management.png)
 
-图 2：在 MCP 管理窗口检查 njucli 的连接状态与工具列表；工具数量随安装版本变化。
+图 2：MCP 管理窗口展示 njucli 的连接状态与工具开关；当前版本已将全量工具聚合为 38 个按域读写工具。
 
-### 工具数量建议
+### 按需精简挂载域
 
-弹窗内会显示 **Too many tools enabled** 提示（启用超过 80 个工具可能影响模型回答质量）。建议展开 `njucli`，关闭当前不需要的工具，仅保留常用功能。
+全量挂载 `njucli mcp` 时工具总数已经控制在 38 个以内（低于 40 工具上限）。如日常只聚焦教务、云盘和表格等少数场景，可以在 `mcp.json` 中通过 `--domains` 指定需要挂载的业务域，进一步缩减握手上下文：
 
-其他版本的菜单名称和位置可能存在差异（部分官方文档中表述为“插件 → MCP”），请以实际界面为准。
+```json
+{
+  "mcpServers": {
+    "njucli": {
+      "command": "njucli",
+      "args": ["mcp", "--domains", "ehall,box,table"]
+    }
+  }
+}
+```
+
+其他版本的菜单名称和位置存在差异时（部分版本表述为“插件 → MCP”），以实际客户端界面为准。
 
 ## 3. 启用 Skills
 
-第 1 步将完整套件注册到 `~/.workbuddy/skills/njucli/`，各业务保留自己的 `SKILL.md`，统一调用 `njucli` 并随 `njucli upgrade` 一起更新。该布局需要客户端递归发现子目录；WorkBuddy 的递归发现待实机核对，已验证宿主见[安装与维护](installation.md)。
+第 1 步将完整套件注册到 `~/.workbuddy/skills/njucli/`，各业务保留自己的 `SKILL.md`，统一调用 `njucli` 并随 `njucli upgrade` 一起更新。该布局需要客户端递归发现子目录；已验证宿主清单见[安装与维护](installation.md)。
 
 安装完成后，进入 **Experts · Skills · Connectors** → **Skills** → **Installed** → **All skills**，检查 **Custom** 分组是否列出 `njucli-*` 各业务 Skill，并按需启用。
 
@@ -104,35 +115,35 @@ WorkBuddy 支持用户级与项目级两处 MCP 配置文件：
 
 图 4：在新任务中输入具体查询需求，开始调用已安装的 NjuCLI。
 
-WorkBuddy 会按套件中的机构名录说明调用 `njucli`，返回软件学院官网 `software.nju.edu.cn`，并提供学院简介入口、师资队伍页及数据来源，调用过程无需额外授权确认。
+WorkBuddy 会按套件中的机构名录说明调用 `njucli`，返回软件学院官网 `software.nju.edu.cn`，并提供学院简介入口、师资队伍页及数据来源。
 
 ![WorkBuddy 调用 njucli 后的回答](images/workbuddy/05-chat-result.png)
 
 图 5：回答展示查询结果和来源，可据此核对本次任务是否完成。
 
-## 5. 限制与注意事项
+## 5. 能力与边界
 
-- **读写工具**：MCP 提供查询、文件操作、邮件发送和业务办理，由客户端管理执行权限。
-- **写操作执行**：提交、取消、预约等写操作由 Skill 通过 CLI 命令完成，且仅在用户提出明确要求时才会执行。
-- **身份认证**：查询课表、成绩、邮件、云盘等需要登录的服务前，必须先在运行 WorkBuddy 的计算机终端执行 `njucli auth login` 保存统一认证凭据。
+- **聚合工具**：MCP 提供 `njucli_help` 与 21 个业务域的 `<domain>_read` / `<domain>_write` 工具，与 CLI 共用业务方法、账号会话与结果回读。
+- **高危确认门禁**：提交、取消、预约与删除等高危写操作仅在用户明确确认后执行，CLI 使用 `--yes`，MCP 传入 `confirmed: true`（或 `yes: true`）。
+- **身份认证**：查询课表、成绩、邮件、云盘等需要登录的服务前，先在运行 WorkBuddy 的计算机终端执行 `njucli auth login` 保存统一认证凭据。
 - **使用许可**：NjuCLI 采用个人使用许可证，机构或组织批量使用须另获书面授权。
 
-## 6. 常见问题
+## 6. 常见问题处理
 
-### 提示找不到命令
-WorkBuddy 未在系统环境变量中找到 `njucli`。请检查系统的 `PATH` 设置，或在 `mcp.json` 中把 `"command"` 改为绝对路径。
+### 命令查找排查
+当 WorkBuddy 提示找不到 `njucli` 时，核对系统的 `PATH` 变量设置，或在 `mcp.json` 中把 `"command"` 改为绝对路径。
 
-### 界面未出现 njucli 或无法连接
+### 连接异常排查
 
-1. 检查 `~/.workbuddy/mcp.json` 的 JSON 语法是否有效。
-2. 确认是否已彻底关闭 WorkBuddy 进程并重新打开。
-3. 检查首次启动时是否弹出了信任提示，若被忽略需重新触发并点击 Trust。
+1. 核对 `~/.workbuddy/mcp.json` 的 JSON 格式是否正确。
+2. 彻底关闭 WorkBuddy 进程并重新启动客户端。
+3. 首次连接弹出信任提示时点击 Trust 放行连接。
 
-### Skills 列表中看不到已安装的扩展
+### Skills 列表刷新排查
 
-1. 检查 `~/.workbuddy/skills/njucli/` 下各业务目录的 `SKILL.md` 是否可读取。
-2. 确认第 1 步的 `NJUCLI_SKILLS_DIR` 设置正确，注册路径指向已安装的 NjuCLI。
-3. 重启 WorkBuddy 客户端刷新缓存。
+1. 检查 `~/.workbuddy/skills/njucli/` 下各业务目录的 `SKILL.md` 读取权限。
+2. 核对第 1 步传入的 `NJUCLI_SKILLS_DIR` 路径是否指向当前 WorkBuddy 的 Skills 目录。
+3. 重启 WorkBuddy 客户端刷新扩展缓存。
 
 ---
 

@@ -67,6 +67,6 @@ njucli self-service cloud-delete ORDER_ID --terminal TERMINAL_CODE --format json
 
 ## MCP 接口说明
 
-MCP 提供查询及 `self_service_create`、`self_service_send`、`self_service_cancel`、`self_service_cloud_upload`、`self_service_cloud_delete`，与 CLI 共用身份、费用检查和结果回读。
+MCP 通过 `self_service_read` 提供查询，通过 `self_service_write` 提供 `create`、`send`、`cancel`、`cloud_upload`、`cloud_delete`（参数可用 `njucli_help` 查询），与 CLI 共用身份、费用检查和结果回读。
 
 接口与实网验证范围见[接口记录](references/interfaces.md)。

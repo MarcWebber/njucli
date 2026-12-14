@@ -38,6 +38,6 @@ njucli dorm bills --from 2026-08-01 --to 2026-10-16 --format json
 
 ## MCP
 
-只读工具为 `dorm_bindings`、`dorm_campuses`、`dorm_buildings`、`dorm_rooms`、`dorm_bills`。CLI 与 MCP 复用相同方法和账号会话。MCP 使用 `dorm_bind` 绑定或修改，使用 `dorm_unbind` 解绑。
+MCP 通过 `dorm_read` 提供 `bindings`、`campuses`、`buildings`、`rooms`、`bills` 查询，通过 `dorm_write` 提供 `bind` 绑定或修改与 `unbind` 解绑；CLI 与 MCP 复用相同方法和账号会话，参数可用 `njucli_help` 查询。
 
 接口和实网范围见[接口记录](references/interfaces.md)。

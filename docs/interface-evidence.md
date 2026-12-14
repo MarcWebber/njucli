@@ -9,18 +9,18 @@
 | 教务与办事大厅 | [空闲教室、课表、选课、成绩、考试、培养方案、个人资料、行程登记、网上评教、荣誉称号及奖学金草稿与提交](../skills/njucli-ehall/references/interfaces.md) |
 | 就业信息 | [招聘岗位、简章、宣讲会、双选会、通知与就业日历](../skills/njucli-job/references/interfaces.md) |
 | 软件学院课程 | [课程、作业、名单与成绩](#软件学院课程) |
-| 智汇南雍 | [课程、课件、作业、测试与助教作业创建](../skills/njucli-lms/references/interfaces.md) |
+| 智汇南雍 | [课程、课件、测试、文件上传下载、助教作业管理与本人提交撤回](../skills/njucli-lms/references/interfaces.md) |
 | TeX | [项目、文件、编辑与编译](../skills/njucli-tex/references/interfaces.md) |
 | 图书馆 | [书目、馆藏与借阅](#图书馆)、[预约和跨校区委托](../skills/njucli-library/references/requests.md)、[研修间预约](../skills/njucli-library-room/references/interfaces.md) |
-| 体育与体测 | [体测成绩](../skills/njucli-sports/references/fitness.md)、[场馆、时段与预约记录](#体育场馆) |
+| 体育与体测 | [体测成绩](../skills/njucli-sports/references/fitness.md)、[场馆、时段、预约订单、财务详情与办理链接](#体育场馆) |
 | 校园信息 | [新闻、通知与食堂](#校园信息)；[NJU Mirror 镜像](../skills/njucli-campus/references/mirrors.md) |
 | 正版软件 | [目录与安装包](#正版软件) |
 | 南哪咸鱼 | [游客会话、分页检索与帖子详情](../skills/njucli-market/references/interfaces.md) |
 | 校园邮箱 | [绑定、邮件与附件](#校园邮箱) |
 | 青年平台 | [活动、志愿时长与第二课堂](../skills/njucli-youth/references/interfaces.md) |
-| 协同表格 | [表格、记录、公式、视图与外部应用填报](../skills/njucli-table/references/interfaces.md) |
+| 协同表格 | [表格、记录、公式、视图、文件上传、结构维护与外部应用填报](../skills/njucli-table/references/interfaces.md) |
 | 南大云盘 | [资料库、文件、分享与协作](../skills/njucli-box/references/interfaces.md)、[在线文档、图表与白板](../skills/njucli-box/references/documents.md) |
-| IT 侠 | [维修预约、打开预约单、进度查询与取消](../skills/njucli-itxia/references/interfaces.md)（取消仅 CLI，须 `--yes`，只读 MCP 不暴露） |
+| IT 侠 | [维修预约、打开预约单、进度查询与取消](../skills/njucli-itxia/references/interfaces.md)（支持 CLI `--yes` 与 MCP `itxia_write` 取消） |
 | 学院与教师知识 | [官方目录、教师基础信息与后勤电话](../skills/njucli-institution/references/interfaces.md) |
 | 校园卡与个人支付 | [余额与交易记录](../skills/njucli-pay/references/interfaces.md) |
 | 宿舍服务 | [电费绑定管理与充值记录](../skills/njucli-dorm/references/interfaces.md) |
@@ -76,7 +76,7 @@ SSO 的 CAS `service` 使用 EHall `/login?service=https%3A%2F%2Fehall.nju.edu.c
 
 ## 体育场馆
 
-来源为[南大体育场馆系统](https://ggtypt.nju.edu.cn/venue/)，当前请求定义见[场馆 client](../skills/njucli-sports/scripts/client.ts)。以下查询路径相对 `https://ggtypt.nju.edu.cn/venue-server`，响应 `code=200` 时读取 `data`。新增预约写入入口、官方契约与尚未成功的验证范围见[原子接口资料](../skills/njucli-sports/references/interfaces.md)。
+来源为[南大体育场馆系统](https://ggtypt.nju.edu.cn/venue/)，当前请求定义见[场馆 client](../skills/njucli-sports/scripts/client.ts)。以下查询路径相对 `https://ggtypt.nju.edu.cn/venue-server`，响应 `code=200` 时读取 `data`。体测成绩接口见[体测接口说明](../skills/njucli-sports/references/fitness.md)，场馆财务详情、本人订单过滤规则及官网预约/取消办理边界见[体育场馆接口资料](../skills/njucli-sports/references/interfaces.md)。
 
 | 路径 | 主要参数或字段 |
 | --- | --- |

@@ -15,13 +15,13 @@ NjuCLI 服务南京大学学生及其 AI 助手，围绕写作、邮件、上课
 | `src/auth/` | SSO 登录、凭据、公共浏览器与会话机制 |
 | `skills/<任务>/scripts/` | 所属业务的 client、命令、展示、服务、MCP 定义 |
 | `src/core/` | 文件、输入、日期、输出与脱敏函数 |
-| `src/mcp/` | MCP 协议、读写标注与输出处理 |
-| `tests/` | 真实本地进程、文件锁与 CLI 安装产物检查 |
+| `src/mcp/` | MCP 协议、按域读写聚合、安全标注与输出处理 |
+| `tests/` | 真实本地进程、文件锁、属性不变量、聚合 MCP 与 CLI 安装产物检查 |
 | `skills/<任务>/SKILL.md`、`references/` | 各 Skill 的触发说明与任务流程；较长流程和接口资料按需拆入 references |
-| `.codex-plugin/`、`.mcp.json` | 插件清单与本地 MCP 配置 |
+| `.codex-plugin/`、`.claude-plugin/`、`.mcp.json` | 插件清单与本地 MCP 配置 |
 | `docs/` | AI 接入与接口契约、验证范围 |
 
-业务能力与使用入口见 [README](README.md#可以做什么)，源码与说明随所属 Skill 维护。跨业务组合通过已有服务显式传入。
+业务能力与使用入口见 [README](README.md#业务能力)，源码与说明随所属 Skill 维护。跨业务组合通过已有服务显式传入。
 
 调用关系为：`njucli` CLI / MCP 入口 → Skill 的业务方法 → 远端请求；受保护操作复用同一次调用的认证会话。参数处理归入口，远端请求归 client，展示归 CLI/MCP 输出边界。
 
@@ -76,9 +76,9 @@ pnpm test
 npm pack --dry-run
 ```
 
-`pnpm test` 先构建，再检查真实子进程的文件锁互斥与释放，以及实际安装后的统一 CLI。
+`pnpm test` 先构建，再运行真实子进程文件锁互斥与释放（`tests/account-lock.test.mjs`）、实际安装产物检查（`tests/cli-install.test.mjs`）以及属性不变量与安全门禁测试（`tests/invariants.test.mjs`）。
 
-安装用例将实际 tarball 安装到临时全局目录，通过 PATH 中的 `njucli` 核对各业务帮助、公开目录、模板和 MCP 查询，并检查全局套件的注册路径。
+安装用例将实际 tarball 安装到临时全局目录，通过 PATH 中的 `njucli` 核对各业务帮助、公开目录、模板、38 个聚合 MCP 工具全量覆盖、按域筛选与全局套件注册路径。
 
 源码/构建、本地运行检查、公开实网、认证实网分别记录。实网里程碑以对应 CLI 的真实结果与后置条件为依据；实网核对按当轮任务和授权范围进行。
 

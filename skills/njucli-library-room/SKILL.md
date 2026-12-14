@@ -17,7 +17,7 @@ description: 查询南京大学图书馆研修间、可预约日期和时段，�
 | `njucli library-room book --input booking.json` | 创建指定预约并回读 |
 | `njucli library-room cancel ID` | 取消本人预约并回读 |
 
-所有命令支持 `--format json`，MCP 提供对应 `library_room_` 工具，调用同一业务方法。
+所有命令支持 `--format json`，MCP 统一归属 `library` 域：只读查询通过 `library_read` 调用 `room_dates`、`room_rooms`、`room_slots`、`room_purposes`、`room_bookings`，预约与取消通过 `library_write` 调用 `room_book` 与 `room_cancel`，与 CLI 共用同一业务方法。
 
 `booking.json` 使用接口返回的房间和用途编号、可用日期与时段，以及本人的真实手机号。`members` 仅填写本人以外的实际同行人编号；单人房间使用空数组。日期为 `YYYY-MM-DD`，开始和结束时间为 `HH:mm`。
 
