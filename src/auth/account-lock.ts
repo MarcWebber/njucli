@@ -31,7 +31,12 @@ export async function lockAccount(configDir: string): Promise<() => Promise<void
         throw error;
       }
       if (!current) continue;
-      try { process.kill(Number(current.split("-")[0]), 0); }
+      const pid = Number(current.split("-")[0]);
+      if (!Number.isInteger(pid) || pid <= 0) {
+        await removeOwner(path, current);
+        continue;
+      }
+      try { process.kill(pid, 0); }
       catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
         await removeOwner(path, current);

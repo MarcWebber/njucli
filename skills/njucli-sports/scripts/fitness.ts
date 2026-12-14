@@ -25,9 +25,9 @@ export async function fitnessResults(fetch: FetchLike) {
   const table = $("#dataTables-main");
   if (!table.length) throw new AppError("REMOTE_SCHEMA_CHANGED", "请核对官网体测成绩表格");
   const columns = table.find("thead th").map((_, cell) => $(cell).text().trim()).get();
-  const items = table.find("tbody tr").map((_, row) => {
+  const items = table.find("tbody tr").toArray().map((row) => {
     const cells = $(row).children("td").map((_, cell) => $(cell).text().trim()).get();
     return Object.fromEntries(columns.map((column, index) => [column, cells[index]!]));
-  }).get();
+  });
   return { url, items };
 }

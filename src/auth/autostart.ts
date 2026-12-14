@@ -12,6 +12,33 @@ import { authDaemonStatus, stopAuthDaemon } from "./daemon.js";
 const execute = promisify(execFile);
 export type AutostartAction = "enable" | "disable" | "status";
 
+async function prepareEnable(account: AccountRecord, intervalSeconds: number) {
+  const credentials = await readJsonFile<AuthCredentials>(join(account.configDir, "auth.json"));
+  if (!credentials?.username || !credentials.password) throw new AppError("AUTH_REQUIRED", "请先保存统一认证账号密码");
+  const entry = await realpath(resolve(process.argv[1]!));
+  if (entry.endsWith(".ts")) throw new AppError("INVALID_INPUT", "请通过构建后的 CLI 或 Skill 入口设置自启动");
+  const env = {
+    NJUCLI_ACCOUNT: account.name,
+    XDG_CONFIG_HOME: resolve(account.configDir, "../../.."),
+    XDG_DATA_HOME: resolve(account.browserDataDir, "../../../.."),
+    ...(process.env.NJUCLI_BROWSER_EXECUTABLE ? { NJUCLI_BROWSER_EXECUTABLE: process.env.NJUCLI_BROWSER_EXECUTABLE } : {}),
+  };
+  const args = [entry, "auth", "daemon", "run", "--foreground", "--interval", String(intervalSeconds), "--format", "json"];
+  return { env, args, logPath: join(account.configDir, "auth-daemon", "output.log") };
+}
+
+export function buildSystemdUnit(accountName: string, execPath: string, launcherPath: string): string {
+  return `[Unit]
+Description=NjuCLI authentication keepalive (${accountName})
+[Service]
+Type=simple
+ExecStart=${systemdQuote(execPath)} ${systemdQuote(launcherPath)}
+TimeoutStopSec=40
+[Install]
+WantedBy=default.target
+`;
+}
+
 export async function authAutostart(account: AccountRecord, action: AutostartAction, intervalSeconds = 600) {
   if (process.platform === "linux" || process.platform === "win32") return platformAutostart(account, action, intervalSeconds);
   if (process.platform !== "darwin") throw new AppError("INVALID_INPUT", "后台保活自启动支持 macOS、Linux 与 Windows");
@@ -26,23 +53,13 @@ export async function authAutostart(account: AccountRecord, action: AutostartAct
   try { await execute("/bin/launchctl", ["print", target]); loaded = true; }
   catch (error) { if (typeof (error as { code?: unknown }).code !== "number") throw error; }
   if (action === "enable") {
-    const credentials = await readJsonFile<AuthCredentials>(join(account.configDir, "auth.json"));
-    if (!credentials?.username || !credentials.password) throw new AppError("AUTH_REQUIRED", "请先保存统一认证账号密码");
-    const entry = await realpath(resolve(process.argv[1]!));
-    if (entry.endsWith(".ts")) throw new AppError("INVALID_INPUT", "请通过构建后的 CLI 或 Skill 入口设置自启动");
-    const logPath = join(account.configDir, "auth-daemon", "output.log");
-    const env = {
-      NJUCLI_ACCOUNT: account.name,
-      XDG_CONFIG_HOME: resolve(account.configDir, "../../.."),
-      XDG_DATA_HOME: resolve(account.browserDataDir, "../../../.."),
-      ...(process.env.NJUCLI_BROWSER_EXECUTABLE ? { NJUCLI_BROWSER_EXECUTABLE: process.env.NJUCLI_BROWSER_EXECUTABLE } : {}),
-    };
+    const { env, args, logPath } = await prepareEnable(account, intervalSeconds);
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>${escapeXml(label)}</string>
-<key>ProgramArguments</key><array>${[process.execPath, entry, "auth", "daemon", "run", "--foreground", "--interval", String(intervalSeconds), "--format", "json"].map(v => `<string>${escapeXml(v)}</string>`).join("")}</array>
-<key>EnvironmentVariables</key><dict>${Object.entries(env).map(([k,v]) => `<key>${escapeXml(k)}</key><string>${escapeXml(v)}</string>`).join("")}</dict>
+<key>ProgramArguments</key><array>${[process.execPath, ...args].map(v => `<string>${escapeXml(v)}</string>`).join("")}</array>
+<key>EnvironmentVariables</key><dict>${Object.entries(env).map(([k, v]) => `<key>${escapeXml(k)}</key><string>${escapeXml(v)}</string>`).join("")}</dict>
 <key>WorkingDirectory</key><string>${escapeXml(account.configDir)}</string>
 <key>RunAtLoad</key><true/>
 <key>StandardOutPath</key><string>${escapeXml(logPath)}</string>
@@ -98,20 +115,10 @@ async function platformAutostart(account: AccountRecord, action: AutostartAction
     loaded = stdout.includes("LoadState=loaded");
   }
   if (action === "enable") {
-    const credentials = await readJsonFile<AuthCredentials>(join(account.configDir, "auth.json"));
-    if (!credentials?.username || !credentials.password) throw new AppError("AUTH_REQUIRED", "请先保存统一认证账号密码");
-    const entry = await realpath(resolve(process.argv[1]!));
-    if (entry.endsWith(".ts")) throw new AppError("INVALID_INPUT", "请通过构建后的 CLI 或 Skill 入口设置自启动");
-    const env = {
-      NJUCLI_ACCOUNT: account.name,
-      XDG_CONFIG_HOME: resolve(account.configDir, "../../.."),
-      XDG_DATA_HOME: resolve(account.browserDataDir, "../../../.."),
-      ...(process.env.NJUCLI_BROWSER_EXECUTABLE ? { NJUCLI_BROWSER_EXECUTABLE: process.env.NJUCLI_BROWSER_EXECUTABLE } : {}),
-    };
-    const args = [entry, "auth", "daemon", "run", "--foreground", "--interval", String(intervalSeconds), "--format", "json"];
+    const { env, args, logPath } = await prepareEnable(account, intervalSeconds);
     const source = `import { spawn } from 'node:child_process';
 import { openSync, closeSync } from 'node:fs';
-const log = openSync(${JSON.stringify(join(account.configDir, "auth-daemon", "output.log"))}, 'a', 0o600);
+const log = openSync(${JSON.stringify(logPath)}, 'a', 0o600);
 const child = spawn(${JSON.stringify(process.execPath)}, ${JSON.stringify(args)}, {
   cwd: ${JSON.stringify(account.configDir)},
   env: { ...process.env, ...${JSON.stringify(env)} },
@@ -140,15 +147,7 @@ Register-ScheduledTask -TaskName ${task} -Action $action -Trigger $trigger -Prin
 Start-ScheduledTask -TaskName ${task}`);
     } else {
       await mkdir(dirname(path), { recursive: true });
-      await saveFile(path, `[Unit]
-Description=NjuCLI authentication keepalive (${account.name})
-[Service]
-Type=simple
-ExecStart=${systemdQuote(process.execPath)} ${systemdQuote(launcher)}
-TimeoutStopSec=40
-[Install]
-WantedBy=default.target
-`);
+      await saveFile(path, buildSystemdUnit(account.name, process.execPath, launcher));
       await execute("systemctl", ["--user", "daemon-reload"]);
       await execute("systemctl", ["--user", "enable", "--now", path]);
     }

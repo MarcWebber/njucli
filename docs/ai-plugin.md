@@ -33,7 +33,13 @@ Claude Code 使用 `.claude-plugin/` 中的原生插件与 marketplace 声明，
 
 ## MCP 工具概览
 
-`njucli mcp` 注册全部公开 CLI 动作。工具名称、参数和读写属性由客户端通过 `tools/list` 发现。新增 CLI 动作时，安装检查会核对对应 MCP 入口。
+`njucli mcp` 按“业务域 × 读写安全边界”聚合注册为 37 个工具：
+
+- `njucli_help`（只读）：按 `domain` 与可选 `action` 按需检索完整 JSON Schema、必填字段与权限标注。
+- `<domain>_read`（只读，`readOnlyHint: true`）：按 `{ action, params }` 分发本域全部只读查询。
+- `<domain>_write`（写入，`readOnlyHint: false`）：按 `{ action, params }` 分发本域写操作，高危动作沿用预览与 `confirmed: true` 门禁。
+
+支持 `njucli mcp --domains ehall,box,table` 按需挂载指定业务域，进一步缩减握手期工具体积。新增 CLI 动作时，安装检查会通过 `njucli_help` 核对全量覆盖。
 
 ## 客户端指南
 

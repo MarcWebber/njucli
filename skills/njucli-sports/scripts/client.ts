@@ -1,179 +1,163 @@
-import { AppError } from "../../../src/core/errors.js";
+import { createHash } from "node:crypto";
+import type { SkillRuntime } from "../../../src/app/runtime.js";
 import { parseCampusDate } from "../../../src/core/dates.js";
+import { AppError } from "../../../src/core/errors.js";
 import type { FetchLike, FetchResponse } from "../../../src/core/types.js";
-import type { SportsIdentity } from "../../../src/auth/sports-token.js";
-import {
-  sportsHeaders,
-  SPORTS_API_BASE_URL,
-  type SportsSignParameter,
-} from "./signing.js";
-import {
-  BOOKING_STATES,
-  RESERVATION_STATES,
-  type SportsBookingSummary,
-  type SportsSlotSchedule,
-  type SportsVenueSiteSummary,
-} from "./types.js";
+import { fitnessResults } from "./fitness.js";
+
+export const SPORTS_API_BASE_URL = "https://ggtypt.nju.edu.cn/venue-server";
+// Public client constants observed in reference code; neither value is a user secret.
+const APP_KEY = "8fceb735082b5a529312040b58ea780b", SIGN_CONST = "c640ca392cd45fb3a55b00a63a86c618";
+export const RESERVATION_STATES = { 1: "available", 2: "unavailable", 3: "unpaid", 4: "occupied" } as const;
+export const BOOKING_STATES = { 1: "active", 2: "cancelled" } as const;
 
 type RemoteId = string | number;
-interface Venue {
-  id: RemoteId;
-  campusName: string;
-  venueName: string;
-  siteName: string;
-  sportName?: string | null;
-  sportType?: RemoteId | null;
-  openStartDate?: string | null;
-  openEndDate?: string | null;
+type SignParam = readonly [key: string, value: string];
+export interface SportsIdentity { userId: RemoteId; role: RemoteId; username: string }
+export interface SportsVenueSiteSummary {
+  siteId: string; campus: string; venue: string; name: string; sportId: string | null; sport: string | null; openStart: string | null; openEnd: string | null;
 }
-interface Booking {
-  id: RemoteId;
-  tradeNo?: string;
-  orderRoleId?: RemoteId;
-  orderUserId?: RemoteId;
-  campusName?: string | null;
-  venueName?: string | null;
-  siteName?: string | null;
-  reservationDate: string;
-  reservationDateDetail?: string | null;
-  orderStatus: keyof typeof BOOKING_STATES;
+export interface SportsBookingSummary {
+  bookingId: string; tradeNo: string | null; campus: string | null; venue: string | null; site: string | null;
+  reservationDate: string; reservationDetail: string | null; status: typeof BOOKING_STATES[keyof typeof BOOKING_STATES];
 }
-interface SlotSchedule {
-  spaceTimeInfo: { id: RemoteId; beginTime: string; endTime: string }[];
-  reservationDateSpaceInfo: Record<string, ({ id: RemoteId; spaceName: string; venueSpaceGroupId?: RemoteId } & Record<string, unknown>)[]>;
-  reservationDateList: string[];
-  token: string;
-  orderParamView: { isCaptchaCheck: number; isForceBindMobile: number };
-  siteParam: { buddyNumMin: number; buddyNumMax: number };
+export interface SportsSlotSchedule {
+  date: string; reservationDates: string[]; requiresVerification: boolean; boundMobileRequired: boolean; buddyMin: number; buddyMax: number;
+  slots: Array<{ timeId: string; startAt: string; endAt: string; spaces: Array<{ spaceId: string; groupId: string | null; fee: number | null; name: string; state: typeof RESERVATION_STATES[keyof typeof RESERVATION_STATES] }> }>;
 }
+export type SportsServices = ReturnType<typeof createSportsServices>;
+
+function sportsHeaders(path: string, params: readonly SignParam[], ts: string): Record<string, string> {
+  const sorted = params.filter(([, v]) => v.length > 0).slice().sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const sign = createHash("md5").update([SIGN_CONST, path, ...sorted.flatMap(([k, v]) => [k, v]), ts, " ", SIGN_CONST].join(""), "utf8").digest("hex");
+  return { "app-key": APP_KEY, timestamp: ts, sign };
+}
+
+export async function exchangeSportsAccessToken(fetch: FetchLike, options: { onIdentity?: (id: SportsIdentity) => void } = {}): Promise<string> {
+  const ssoUrl = `https://authserver.nju.edu.cn/authserver/login?service=${encodeURIComponent(`${SPORTS_API_BASE_URL}/sso/manageLogin`)}`;
+  const landing = await rawReq(fetch, ssoUrl), landingUrl = new URL(landing.url);
+  if (landingUrl.hostname === "authserver.nju.edu.cn") throw authError("AUTH_REQUIRED", "统一身份认证或体育场馆会话已失效");
+  const oauthToken = landingUrl.searchParams.get("oauth_token");
+  if (!oauthToken) throw new AppError("AUTH_REFRESH_FAILED", "体育场馆登录没有返回一次性授权码", { hint: "运行 njucli auth login sports", authCommand: "njucli auth login sports" });
+  const post = async <T>(path: string, form: readonly SignParam[], extra: Record<string, string>) => {
+    const res = await rawReq(fetch, `${SPORTS_API_BASE_URL}${path}`, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...sportsHeaders(path, form, String(Date.now())), ...extra },
+      body: new URLSearchParams(form.map(([k, v]) => [k, v])).toString(),
+    });
+    const env = JSON.parse(await res.text()) as { code: number; message?: string; data: T };
+    if (env.code === 401 || env.code === 403) throw authError("AUTH_REQUIRED", "统一身份认证或体育场馆会话已失效");
+    if (env.code !== 200) throw new Error(env.message ?? `体育场馆登录失败 (${env.code})`);
+    return env.data;
+  };
+  type LoginData = { token: { access_token: string }; roles: { id: RemoteId }[]; userId?: RemoteId; role?: RemoteId; username?: string };
+  const login = await post<LoginData>("/api/login", [], { "oauth-token": oauthToken }), role = login.roles[0];
+  const final = role ? await post<LoginData>("/roleLogin", [["roleid", String(role.id)]], { cgAuthorization: login.token.access_token }) : login;
+  if (options.onIdentity) {
+    if ((typeof final.userId !== "string" && typeof final.userId !== "number") || (typeof final.role !== "string" && typeof final.role !== "number") || typeof final.username !== "string" || !final.username) {
+      throw new AppError("REMOTE_SCHEMA_CHANGED", "体育场馆登录未返回可核对的本人身份");
+    }
+    options.onIdentity({ userId: final.userId, role: final.role, username: final.username });
+  }
+  return final.token.access_token;
+}
+
+export function createSportsServices({ withBrowser }: SkillRuntime) {
+  const run = <T>(op: (c: SportsClient) => Promise<T>): Promise<T> => {
+    let client: SportsClient;
+    return withBrowser("sports", () => op(client), async (s) => {
+      let identity: SportsIdentity | undefined;
+      client = new SportsClient(s.request, await exchangeSportsAccessToken(s.request, { onIdentity: (v) => { identity = v; } }), identity);
+      return true;
+    });
+  };
+  return {
+    run,
+    fitnessResults: () => withBrowser("sso", (s) => fitnessResults(s.request)),
+    bookings: (page?: number, size?: number) => run((c) => c.listBookings(page, size)),
+    reservationLink: async (venueSiteId: string, date: string) => ({
+      url: `https://ggtypt.nju.edu.cn/venue/venue-reservation/${encodeURIComponent(venueSiteId)}`, venueSiteId, date: parseCampusDate(date),
+    }),
+    cancellationLink: async (bookingId: string) => ({ url: "https://ggtypt.nju.edu.cn/venue/orders", bookingId }),
+  };
+}
+
+interface Venue { id: RemoteId; campusName: string; venueName: string; siteName: string; sportName?: string | null; sportType?: RemoteId | null; openStartDate?: string | null; openEndDate?: string | null }
+interface Booking { id: RemoteId; tradeNo?: string; orderRoleId?: RemoteId; orderUserId?: RemoteId; campusName?: string | null; venueName?: string | null; siteName?: string | null; reservationDate: string; reservationDateDetail?: string | null; orderStatus: keyof typeof BOOKING_STATES }
 
 export class SportsClient {
-  constructor(private readonly fetch: FetchLike, private readonly accessToken: string, private readonly identity?: SportsIdentity) {}
+  constructor(private readonly fetch: FetchLike, private readonly token: string, private readonly identity?: SportsIdentity) {}
 
-  async listVenues(sportType?: string | number): Promise<SportsVenueSiteSummary[]> {
-    const query: SportsSignParameter[] = sportType === undefined ? [] : [["sportType", String(sportType).trim()]];
-    const data = await this.get<{ venueSiteInfo: Record<string, Venue[]> }>("/api/reservation/campus/venue/info", query);
-    return Object.values(data.venueSiteInfo).flat().map(venue).sort((left, right) =>
-      left.campus.localeCompare(right.campus, "zh-CN") ||
-      left.venue.localeCompare(right.venue, "zh-CN") ||
-      left.name.localeCompare(right.name, "zh-CN") ||
-      left.siteId.localeCompare(right.siteId));
+  async listVenues(sportType?: RemoteId): Promise<SportsVenueSiteSummary[]> {
+    const data = await this.get<{ venueSiteInfo: Record<string, Venue[]> }>("/api/reservation/campus/venue/info", sportType === undefined ? [] : [["sportType", String(sportType).trim()]]);
+    return Object.values(data.venueSiteInfo).flat().map(venue).sort((a, b) =>
+      a.campus.localeCompare(b.campus, "zh-CN") || a.venue.localeCompare(b.venue, "zh-CN") || a.name.localeCompare(b.name, "zh-CN") || a.siteId.localeCompare(b.siteId));
   }
+  getVenue = async (venueSiteId: RemoteId) => venue(await this.get<Venue>(`/api/front/website/venue_sites/${encodeURIComponent(String(venueSiteId).trim())}`));
 
-  async getVenue(venueSiteId: string | number): Promise<SportsVenueSiteSummary> {
-    return venue(await this.get<Venue>(`/api/front/website/venue_sites/${encodeURIComponent(String(venueSiteId).trim())}`));
-  }
-
-  async listSlots(venueSiteId: string | number, dateInput: string): Promise<SportsSlotSchedule> {
+  async listSlots(venueSiteId: RemoteId, dateInput: string): Promise<SportsSlotSchedule> {
     const date = parseCampusDate(dateInput);
-    const data = await this.get<SlotSchedule>("/api/reservation/day/info", [
-      ["venueSiteId", String(venueSiteId).trim()], ["searchDate", date], ["hasReserveInfo", "1"],
-    ]);
-    const spaces = data.reservationDateSpaceInfo[date] ?? [];
+    const d = await this.get<{
+      spaceTimeInfo: { id: RemoteId; beginTime: string; endTime: string }[];
+      reservationDateSpaceInfo: Record<string, ({ id: RemoteId; spaceName: string; venueSpaceGroupId?: RemoteId } & Record<string, unknown>)[]>;
+      reservationDateList: string[]; orderParamView: { isCaptchaCheck: number; isForceBindMobile: number }; siteParam: { buddyNumMin: number; buddyNumMax: number };
+    }>("/api/reservation/day/info", [["venueSiteId", String(venueSiteId).trim()], ["searchDate", date], ["hasReserveInfo", "1"]]);
+    const spaces = d.reservationDateSpaceInfo[date] ?? [];
     return {
-      date,
-      reservationDates: data.reservationDateList,
-      requiresVerification: data.orderParamView.isCaptchaCheck === 1,
-      boundMobileRequired: data.orderParamView.isForceBindMobile === 1,
-      buddyMin: data.siteParam.buddyNumMin,
-      buddyMax: data.siteParam.buddyNumMax,
-      slots: data.spaceTimeInfo.map((time) => ({
-        timeId: String(time.id),
-        startAt: time.beginTime,
-        endAt: time.endTime,
-        spaces: spaces.flatMap((space) => {
-          const cell = space[String(time.id)] as { reservationStatus: keyof typeof RESERVATION_STATES; orderFee?: number } | undefined;
-          return cell ? [{ spaceId: String(space.id), groupId: space.venueSpaceGroupId == null ? null : String(space.venueSpaceGroupId), name: space.spaceName, state: RESERVATION_STATES[cell.reservationStatus], fee: cell.orderFee ?? null }] : [];
-        }).sort((left, right) => left.name.localeCompare(right.name, "zh-CN")),
+      date, reservationDates: d.reservationDateList, requiresVerification: d.orderParamView.isCaptchaCheck === 1,
+      boundMobileRequired: d.orderParamView.isForceBindMobile === 1, buddyMin: d.siteParam.buddyNumMin, buddyMax: d.siteParam.buddyNumMax,
+      slots: d.spaceTimeInfo.map((t) => ({
+        timeId: String(t.id), startAt: t.beginTime, endAt: t.endTime,
+        spaces: spaces.flatMap((sp) => {
+          const cell = sp[String(t.id)] as { reservationStatus: keyof typeof RESERVATION_STATES; orderFee?: number } | undefined;
+          return cell ? [{ spaceId: String(sp.id), groupId: sp.venueSpaceGroupId == null ? null : String(sp.venueSpaceGroupId), name: sp.spaceName, state: RESERVATION_STATES[cell.reservationStatus], fee: cell.orderFee ?? null }] : [];
+        }).sort((a, b) => a.name.localeCompare(b.name, "zh-CN")),
       })),
     };
   }
 
   async listBookings(page = 0, size = 20): Promise<SportsBookingSummary[]> {
     if (!this.identity) throw new AppError("AUTH_CAPABILITY_UNKNOWN", "缺少体育登录身份，无法核对本人订单");
-    const data = await this.get<{ content: Booking[] }>("/api/orders/mine", [
-      ["page", String(page)], ["size", String(size)],
-    ]);
+    const d = await this.get<{ content: Booking[] }>("/api/orders/mine", [["page", String(page)], ["size", String(size)]]);
     // The official mine list includes orders where the user is a companion.
-    // Only the creator's matching role/userId receives the detail/action buttons.
-    return data.content.filter(item => String(item.orderRoleId) === String(this.identity!.role)
-      && String(item.orderUserId) === String(this.identity!.userId)).map(booking);
+    return d.content.filter((i) => String(i.orderRoleId) === String(this.identity!.role) && String(i.orderUserId) === String(this.identity!.userId)).map(booking);
   }
 
-  async getBooking(orderId: string | number): Promise<SportsBookingSummary> {
+  async getBooking(orderId: RemoteId): Promise<SportsBookingSummary> {
     const id = String(orderId).trim();
-    const { orderInfo, venueInfoBean } = await this.get<{
-      orderInfo: Pick<Booking, "reservationDate" | "reservationDateDetail" | "orderStatus">;
-      venueInfoBean: Pick<Venue, "campusName" | "venueName" | "siteName">;
-    }>(`/api/orders/${encodeURIComponent(id)}`);
-    return booking({
-      id,
-      campusName: venueInfoBean.campusName,
-      venueName: venueInfoBean.venueName,
-      siteName: venueInfoBean.siteName,
-      reservationDate: orderInfo.reservationDate,
-      reservationDateDetail: orderInfo.reservationDateDetail ?? null,
-      orderStatus: orderInfo.orderStatus,
-    });
+    const { orderInfo: o, venueInfoBean: v } = await this.get<{ orderInfo: Pick<Booking, "reservationDate" | "reservationDateDetail" | "orderStatus">; venueInfoBean: Pick<Venue, "campusName" | "venueName" | "siteName"> }>(`/api/orders/${encodeURIComponent(id)}`);
+    return booking({ id, campusName: v.campusName, venueName: v.venueName, siteName: v.siteName, reservationDate: o.reservationDate, reservationDateDetail: o.reservationDateDetail ?? null, orderStatus: o.orderStatus });
   }
 
-  async finance(tradeNo: string): Promise<Record<string, unknown>> {
-    return this.get("/api/venue/finances/order/detail", [["venueTradeNo", tradeNo]]);
-  }
+  finance = (tradeNo: string) => this.get<Record<string, unknown>>("/api/venue/finances/order/detail", [["venueTradeNo", tradeNo]]);
 
-  private async get<T>(path: string, query: readonly SportsSignParameter[] = []): Promise<T> {
-    const timestamp = String(Date.now());
-    const signedQuery: SportsSignParameter[] = [...query, ["nocache", timestamp]];
-    const url = new URL(`${SPORTS_API_BASE_URL}${path}`);
-    for (const [key, value] of signedQuery) url.searchParams.append(key, value);
-    const response = await this.fetch(url, {
-      method: "GET",
-      headers: new Headers({
-        ...sportsHeaders(path, signedQuery, timestamp),
-        cgAuthorization: this.accessToken,
-      }),
-    });
-    return this.result<T>(response, path);
-  }
-
-  private async result<T>(response: FetchResponse, path: string): Promise<T> {
-    if (response.status === 401 || response.status === 403) throw authRequired();
-    if (!response.ok) throw new Error(`体育场馆服务返回 HTTP ${response.status}: ${path}`);
-    let result: { code: number; data: T; message?: string };
-    try { result = JSON.parse(await response.text()) as typeof result; }
+  private async get<T>(path: string, query: readonly SignParam[] = []): Promise<T> {
+    const ts = String(Date.now()), sq: SignParam[] = [...query, ["nocache", ts]], url = new URL(`${SPORTS_API_BASE_URL}${path}`);
+    for (const [k, v] of sq) url.searchParams.append(k, v);
+    const res = await this.fetch(url, { method: "GET", headers: new Headers({ ...sportsHeaders(path, sq, ts), cgAuthorization: this.token }) });
+    if (res.status === 401 || res.status === 403) throw authError("AUTH_EXPIRED", "体育场馆登录已失效");
+    if (!res.ok) throw new Error(`体育场馆服务返回 HTTP ${res.status}: ${path}`);
+    let parsed: { code: number; data: T; message?: string };
+    try { parsed = JSON.parse(await res.text()) as typeof parsed; }
     catch (cause) { throw new AppError("REMOTE_SCHEMA_CHANGED", "体育场馆接口未返回 JSON", { cause, details: { path } }); }
-    if (result.code === 401 || result.code === 403) throw authRequired();
-    if (result.code !== 200) throw new AppError("REMOTE_UNAVAILABLE", result.message ?? `体育场馆接口错误 ${result.code}: ${path}`, { details: { remoteCode: result.code, path } });
-    return result.data;
+    if (parsed.code === 401 || parsed.code === 403) throw authError("AUTH_EXPIRED", "体育场馆登录已失效");
+    if (parsed.code !== 200) throw new AppError("REMOTE_UNAVAILABLE", parsed.message ?? `体育场馆接口错误 ${parsed.code}: ${path}`, { details: { remoteCode: parsed.code, path } });
+    return parsed.data;
   }
 }
 
-function venue(data: Venue): SportsVenueSiteSummary {
-  return {
-    siteId: String(data.id),
-    campus: data.campusName,
-    venue: data.venueName,
-    name: data.siteName,
-    sportId: data.sportType == null ? null : String(data.sportType),
-    sport: data.sportName ?? null,
-    openStart: data.openStartDate ?? null,
-    openEnd: data.openEndDate ?? null,
-  };
+const venue = (d: Venue): SportsVenueSiteSummary => ({
+  siteId: String(d.id), campus: d.campusName, venue: d.venueName, name: d.siteName,
+  sportId: d.sportType == null ? null : String(d.sportType), sport: d.sportName ?? null, openStart: d.openStartDate ?? null, openEnd: d.openEndDate ?? null,
+});
+const booking = (d: Booking): SportsBookingSummary => ({
+  bookingId: String(d.id), tradeNo: d.tradeNo ?? null, campus: d.campusName ?? null, venue: d.venueName ?? null,
+  site: d.siteName ?? null, reservationDate: d.reservationDate, reservationDetail: d.reservationDateDetail ?? null, status: BOOKING_STATES[d.orderStatus],
+});
+async function rawReq(fetch: FetchLike, url: string, init?: RequestInit): Promise<FetchResponse> {
+  const res = await fetch(url, init);
+  if (res.status === 401 || res.status === 403) throw authError("AUTH_REQUIRED", "统一身份认证或体育场馆会话已失效");
+  if (!res.ok) throw new Error(`体育场馆登录返回 HTTP ${res.status}`);
+  return res;
 }
-
-function booking(data: Booking): SportsBookingSummary {
-  return {
-    bookingId: String(data.id),
-    tradeNo: data.tradeNo ?? null,
-    campus: data.campusName ?? null,
-    venue: data.venueName ?? null,
-    site: data.siteName ?? null,
-    reservationDate: data.reservationDate,
-    reservationDetail: data.reservationDateDetail ?? null,
-    status: BOOKING_STATES[data.orderStatus],
-  };
-}
-
-function authRequired(): AppError {
-  return new AppError("AUTH_EXPIRED", "体育场馆登录已失效", { authCommand: "njucli auth login sports" });
-}
+const authError = (code: "AUTH_REQUIRED" | "AUTH_EXPIRED", msg: string) =>
+  new AppError(code, msg, { hint: "运行 njucli auth login sports", authCommand: "njucli auth login sports" });

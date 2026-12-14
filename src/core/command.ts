@@ -49,6 +49,17 @@ export function addFormatOption<T extends Command>(command: T): T {
   ) as T;
 }
 
+export function handle<T>(
+  command: Command,
+  runtime: CommandRuntime,
+  operation: (...args: any[]) => Promise<CommandPayload<T>>,
+): Command {
+  return addFormatOption(command).action(async (...args: unknown[]) => {
+    const options = (args.length >= 2 ? args[args.length - 2] : {}) as FormatOptions;
+    await runCommand(runtime, options, () => operation(...args));
+  });
+}
+
 export async function runCommand<T>(
   runtime: CommandRuntime,
   options: FormatOptions,
@@ -68,7 +79,7 @@ export async function runCommand<T>(
   }
 }
 
-function exitCodeFor(code: string): number {
+export function exitCodeFor(code: string): number {
   if (code === "INVALID_INPUT") return 2;
   if (code.startsWith("AUTH_") || code === "VPN_REQUIRED") return 3;
   if (code === "USER_ACTION_REQUIRED") return 4;
