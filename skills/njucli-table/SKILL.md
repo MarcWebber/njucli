@@ -26,7 +26,7 @@ njucli table app-rows "应用 URL 或 UUID" "表格页 ID" --format json
 {"地点":"示例实习单位办公楼","起始日期":"2026-10-19","结束日期":null}
 ```
 
-按表单实际字段填写；当前支持文本及 `YYYY-MM-DD` 日期。账号 ID、姓名默认值由应用的 `{creator.id}`、`{creator.name}` 配置填入。必填项使用用户提供的信息，选填项可省略或填 `null`。
+按表单实际字段填写；当前支持文本（`text`/`long-text`/`email`/`url`）、`YYYY-MM-DD` 日期、数字（`number`）、布尔开关（`checkbox`）及单选/多选选项（`single-select`/`multiple-select`）。账号 ID、姓名默认值由应用的 `{creator.id}`、`{creator.name}` 配置填入。必填项使用用户提供的信息，选填项可省略或填 `null`。
 
 ```bash
 njucli table form-submit "应用 URL 或 UUID" "表单页 ID" \
@@ -70,6 +70,8 @@ njucli table create "自定义表" --input ./gradebook.json --format json
 ```bash
 njucli table append UUID "工作表名" --input ./rows.json --format json
 njucli table update UUID "工作表名" --input ./updates.json --format json
+njucli table upload UUID ./附件.pdf --type file --format json
+njucli table row-delete UUID "工作表名" ROW_ID1 ROW_ID2 --yes --format json
 ```
 
 - 追加新行（append）的输入格式为字段名键值对数组：
@@ -89,6 +91,9 @@ njucli table sheet-add UUID --input sheet.json --format json
 njucli table column-add UUID "工作表名" --input column.json --format json
 njucli table view-add UUID "工作表名" --input view.json --format json
 njucli table view-update UUID "工作表名" --input view.json --format json
+njucli table sheet-delete UUID "工作表名" --yes --format json
+njucli table column-delete UUID "工作表名" "字段名" --yes --format json
+njucli table view-delete UUID "工作表名" "视图名" --yes --format json
 ```
 
 输入格式可以参考[登分模板](templates/gradebook.json)：`sheet.json` 使用 `tables` 中的一个对象，`column.json` 使用 `columns` 中的一个对象，`view.json` 使用 `views` 中的一个对象。字段使用 `column_name/column_type/column_data`；公式用 `{字段名}` 引用，按依赖顺序排列，首列使用原始数据。

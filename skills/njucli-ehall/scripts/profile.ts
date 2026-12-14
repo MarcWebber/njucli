@@ -90,6 +90,54 @@ export class EHallProfileClient {
     return { submitted: true as const, plan, record: this.record(kind, added[0]!) };
   }
 
+  async updateProfile(kind: ProfileKind, id: string, input: Input, attachments: string[] = [], dryRun = false) {
+    const ctx = await this.prepare(), sec = this.section(kind, ctx);
+    if (!this.cat(kind, ctx, sec).editable) throw new AppError("USER_ACTION_REQUIRED", "当前维护批次或资料栏目不允许编辑", { hint: "请在官方页面确认开放时间与审核状态" });
+    const prev = await this.rows(kind, ctx.userId), existing = prev.find((r) => r.WID === id);
+    if (!existing) throw new AppError("NOT_FOUND", "本人资料中没有此记录");
+    if (existing.KZXXWID || (kind === "papers" && String(existing.YL1) !== "0")) throw new AppError("USER_ACTION_REQUIRED", "此记录由学校系统维护，请联系对应管理部门");
+    if (!Object.keys(input).length && !attachments.length) throw new AppError("INVALID_INPUT", "请至少修改一个字段或提供附件");
+    const controls = await this.controls(kind), mergedLogical: Input = {};
+    for (const [name, remote] of Object.entries(DEFINITIONS[kind].fields)) {
+      const val = existing[remote];
+      if (val === null || val === undefined || val === "") continue;
+      if (["published", "hasPublication"].includes(name)) mergedLogical[name] = String(val) === "1";
+      else {
+        const c = controls.find((i) => i.name === remote);
+        if (!c || !visible(c)) continue;
+        if (c.dataType === "int" || c.dataType === "double") mergedLogical[name] = Number(val);
+        else mergedLogical[name] = String(val);
+      }
+    }
+    for (const [k, v] of Object.entries(input)) mergedLogical[k] = v;
+    if (kind === "papers") {
+      if (input.published === true) delete mergedLogical.acceptedOn;
+      if (input.published === false) delete mergedLogical.publishedOn;
+    }
+    const row = await this.inputRow(kind, mergedLogical, controls), fj = controls.find((c) => c.name === "FJ" && visible(c));
+    if (attachments.length && !fj) throw new AppError("INVALID_INPUT", "此栏目当前未开放附件上传");
+    const files = await Promise.all(attachments.map(async (p) => ({ name: basename(p), bytes: await readFile(p) })));
+    const payload: Row = { ...existing, ...row, XSBH: ctx.userId, TYPE: DEFINITIONS[kind].type, NRDM: str(sec, "NRDM") };
+    const plan = { kind, id, name: str(sec, "NRMC"), values: input, attachments: files.map((f) => ({ name: f.name, size: f.bytes.length })), requiresReview: ctx.requiresReview };
+    if (dryRun) return { updated: false as const, plan };
+    if (files.length) {
+      payload.FJ = await uploadEHallAttachments(this.fetch, files, { referer: this.referer, fieldName: "files[]", auth: { appName: "yjsjbxxappnju", beanName: "jbxxFileOpAuthManager" } });
+      const cur = await this.rows(kind, ctx.userId);
+      if (cur.length !== prev.length || prev.some((o) => !cur.some((r) => r.WID === o.WID && matches(r, o)))) {
+        throw new AppError("USER_ACTION_REQUIRED", "附件上传期间资料已变化，本次未保存资料", { hint: `运行 njucli ehall profile ${kind} 核对当前记录后再操作` });
+      }
+    }
+    const nextRows = prev.map((r) => ({ ...(r.WID === id ? payload : r), TYPE: payload.TYPE, NRDM: payload.NRDM }));
+    await this.custom("modules/infoStudent/saveStuExtendInfo.do", nextRows, "data");
+    const saved = await this.rows(kind, ctx.userId), target = saved.find((r) => r.WID === id);
+    if (!target || !matches(target, row) || (files.length && String(target.FJ ?? "") !== String(payload.FJ))
+      || prev.some((o) => o.WID !== id && !saved.some((r) => r.WID === o.WID && matches(r, o)))) {
+      throw new AppError("REMOTE_SCHEMA_CHANGED", "保存后未能核对更新结果及原有记录", { hint: `先运行 njucli ehall profile ${kind} 核对，勿直接重复提交` });
+    }
+    if (files.length) await this.verifyAttachments(String(payload.FJ), files);
+    return { updated: true as const, plan, record: this.record(kind, target) };
+  }
+
   async removeProfile(kind: ProfileKind, id: string) {
     const ctx = await this.prepare(), sec = this.section(kind, ctx);
     if (!this.cat(kind, ctx, sec).editable) throw new AppError("USER_ACTION_REQUIRED", "当前维护批次或资料栏目不允许编辑", { hint: "请在官方页面确认开放时间与审核状态" });

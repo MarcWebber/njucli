@@ -5,7 +5,7 @@ import { AppError } from "../../../src/core/errors.js";
 import { readJsonInput } from "../../../src/core/guards.js";
 import type { McpTool } from "../../../src/mcp/tools.js";
 import {
-  appId, appPageInput, appPaginationInput, baseInput, columnInput, formInput,
+  appId, appPageInput, appPaginationInput, baseInput, columnInput, deleteRowsInput, formInput,
   loadTablePreset, rowsInput, sheetInput, updatesInput, viewInput, type TableServices,
 } from "./client.js";
 
@@ -24,7 +24,7 @@ export function registerTableCommands(program: Command, s: TableServices, runtim
       if (!p.success) throw new AppError("INVALID_INPUT", "页面 ID 来自 app-show；页码须为正整数，每页 1–1000 行");
       return s.app(id, (c) => c.rows(p.data.pageId, p.data.page, p.data.size));
     });
-  on(table.command("form-submit <app> <page-id>").description("通过 API 提交文本和日期表单，回读本次新增记录")
+  on(table.command("form-submit <app> <page-id>").description("通过 API 提交外部应用表单并回读新增记录")
     .requiredOption("--input <path>", "字段名键值对 JSON").requiredOption("--readback-page <id>", "同一工作表的表格页 ID，须显示提交字段"),
     async (app: string, pageId: string, o: FormatOptions & { input: string; readbackPage: string }) => {
       const id = appId(app), p = z.object({ pageId: appPageInput, readbackPage: appPageInput }).safeParse({ pageId, readbackPage: o.readbackPage });
@@ -75,6 +75,25 @@ export function registerTableCommands(program: Command, s: TableServices, runtim
     async (base: string, sheet: string, o: { input: string }) => { const v = await input(o.input, rowsInput); return s.run((c) => c.append(base, sheet, v)); });
   on(table.command("update <base> <sheet>").description("按行 ID 填写字段并回读结果").requiredOption("--input <path>", "[{row_id, row}] JSON"),
     async (base: string, sheet: string, o: { input: string }) => { const v = await input(o.input, updatesInput); return s.run((c) => c.update(base, sheet, v)); });
+  const confirmDel = (yes?: boolean, label = "该删除操作") => {
+    if (!yes) throw new AppError("INVALID_INPUT", `${label}不可恢复，请核对目标后加上 --yes 确认`);
+  };
+  on(table.command("row-delete <base> <sheet> <rowIds...>").description("按行 ID 删除 1–1000 行并回读确认（须 --yes）").option("--yes", "确认删除指定行"),
+    (base: string, sheet: string, rowIds: string[], o: { yes?: boolean }) => {
+      confirmDel(o.yes, "删除行");
+      return s.run((c) => c.deleteRows(base, sheet, deleteRowsInput.parse(rowIds)));
+    });
+  on(table.command("column-delete <base> <sheet> <column>").description("删除指定字段并回读确认（须 --yes）").option("--yes", "确认删除字段"),
+    (base: string, sheet: string, column: string, o: { yes?: boolean }) => { confirmDel(o.yes, "删除字段"); return s.run((c) => c.deleteColumn(base, sheet, column)); });
+  on(table.command("sheet-delete <base> <sheet>").description("删除指定工作表并回读确认（须 --yes）").option("--yes", "确认删除工作表"),
+    (base: string, sheet: string, o: { yes?: boolean }) => { confirmDel(o.yes, "删除工作表"); return s.run((c) => c.deleteSheet(base, sheet)); });
+  on(table.command("view-delete <base> <sheet> <view>").description("删除指定视图并回读确认（须 --yes）").option("--yes", "确认删除视图"),
+    (base: string, sheet: string, view: string, o: { yes?: boolean }) => { confirmDel(o.yes, "删除视图"); return s.run((c) => c.deleteView(base, sheet, view)); });
+  on(table.command("upload <base> <file>").description("上传本地文件或图片到表格资产区，返回可用于写入行的 cellValue").option("--type <type>", "资产类型：file 或 image", "file"),
+    (base: string, file: string, o: { type: string }) => {
+      if (o.type !== "file" && o.type !== "image") throw new AppError("INVALID_INPUT", "--type 支持 file 或 image");
+      return s.run((c) => c.upload(base, file, o.type as "file" | "image"));
+    });
   return table;
 }
 
@@ -106,10 +125,37 @@ export function registerTableTools(tool: McpTool, s: TableServices): void {
   tool("table_view_update", "更新指定视图的设置并回读。", { ...target, input: viewInput }, ({ base, sheet, input: v }) => s.run((c) => c.updateView(base, sheet, v)), { destructiveHint: true });
   tool("table_append", "新增 1–1000 行并回读，字段名作键。", { ...target, rows: rowsInput }, ({ base, sheet, rows }) => s.run((c) => c.append(base, sheet, rows)), { destructiveHint: false });
   tool("table_update", "按稳定行 ID 更新字段并回读。", { ...target, updates: updatesInput }, ({ base, sheet, updates }) => s.run((c) => c.update(base, sheet, updates)), { destructiveHint: true });
+  tool("table_row_delete", "按稳定行 ID 删除 1–1000 行并回读确认；删除不可恢复，须传 confirmed=true。", {
+    ...target, rowIds: deleteRowsInput, confirmed: z.boolean().default(false),
+  }, ({ base, sheet, rowIds, confirmed }) => {
+    if (!confirmed) throw new AppError("INVALID_INPUT", "删除行不可恢复，请确认后传入 confirmed=true");
+    return s.run((c) => c.deleteRows(base, sheet, rowIds));
+  }, { destructiveHint: true });
+  tool("table_column_delete", "删除指定工作表的字段并回读确认；删除不可恢复，须传 confirmed=true。", {
+    ...target, column: z.string().min(1), confirmed: z.boolean().default(false),
+  }, ({ base, sheet, column, confirmed }) => {
+    if (!confirmed) throw new AppError("INVALID_INPUT", "删除字段不可恢复，请确认后传入 confirmed=true");
+    return s.run((c) => c.deleteColumn(base, sheet, column));
+  }, { destructiveHint: true });
+  tool("table_sheet_delete", "删除指定工作表并回读确认；须保留至少一个工作表并传入 confirmed=true。", {
+    ...target, confirmed: z.boolean().default(false),
+  }, ({ base, sheet, confirmed }) => {
+    if (!confirmed) throw new AppError("INVALID_INPUT", "删除工作表不可恢复，请确认后传入 confirmed=true");
+    return s.run((c) => c.deleteSheet(base, sheet));
+  }, { destructiveHint: true });
+  tool("table_view_delete", "删除指定视图并回读确认；删除不可恢复，须传 confirmed=true。", {
+    ...target, view: z.string().min(1), confirmed: z.boolean().default(false),
+  }, ({ base, sheet, view, confirmed }) => {
+    if (!confirmed) throw new AppError("INVALID_INPUT", "删除视图不可恢复，请确认后传入 confirmed=true");
+    return s.run((c) => c.deleteView(base, sheet, view));
+  }, { destructiveHint: true });
+  tool("table_upload", "上传本地文件或图片到协同表格资产区，返回 URL 与可直接写入附件/图片列的 cellValue。", {
+    base: z.string().min(1), file: z.string().min(1), type: z.enum(["file", "image"]).default("file"),
+  }, ({ base, file, type }) => s.run((c) => c.upload(base, file, type)), { destructiveHint: false });
   tool("table_app_show", "读取外部应用页面、字段和表单默认值。", { app: z.string().min(1) }, ({ app }) => s.app(appId(app), (c) => c.show()));
   tool("table_app_rows", "分页读取外部应用表格页的可见记录。", { app: z.string().min(1), pageId: appPageInput, ...appPaginationInput.shape },
     ({ app, pageId, page, size }) => s.app(appId(app), (c) => c.rows(pageId, page, size)));
-  tool("table_form_submit", "提交文本或日期表单，并从指定表格页回读本次新增记录。", {
+  tool("table_form_submit", "提交外部应用表单（支持文本、长文本、日期、数值、布尔、单/多选），并从指定表格页回读新增记录。", {
     app: z.string().min(1), pageId: appPageInput, input: formInput, readbackPage: appPageInput,
   }, ({ app, pageId, input: v, readbackPage }) => s.app(appId(app), (c) => c.submit(pageId, v, readbackPage)), { destructiveHint: false });
 }

@@ -1,6 +1,6 @@
 import { load } from "cheerio";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { SkillRuntime } from "../../../src/app/runtime.js";
@@ -40,6 +40,7 @@ export const formInput = rowInput;
 export const appPageInput = z.string().regex(/^[A-Za-z0-9_-]+$/, "页面 ID 来自 app-show");
 export const appPaginationInput = z.object({ page: z.coerce.number().int().min(1).default(1), size: z.coerce.number().int().min(1).max(1000).default(100) });
 export const rowsInput = z.array(rowInput).min(1).max(1000);
+export const deleteRowsInput = z.array(text).min(1).max(1000).refine((ids) => new Set(ids).size === ids.length, "同批次行 ID 不能重复");
 export const updatesInput = z.array(z.strictObject({ row_id: text, row: rowInput })).min(1).max(1000)
   .refine((rows) => new Set(rows.map((r) => r.row_id)).size === rows.length, "同批次 row_id 不能重复");
 
@@ -201,6 +202,76 @@ export class TableClient {
     await this.checkCells(id, sheet, updates.map((i) => i.row));
     await this.gw(id, "rows/", "PUT", { table_name: sheet, updates });
     return this.readWritten(id, sheet, updates);
+  }
+
+  async deleteRows(id: string, sheetName: string, rowIds: string[]) {
+    const ids = deleteRowsInput.parse(rowIds);
+    if (!(await this.show(id)).tables.some((i) => i.name === sheetName)) throw new AppError("NOT_FOUND", `未找到工作表：${sheetName}`);
+    await this.gw(id, "rows/", "DELETE", { table_name: sheetName, row_ids: ids });
+    const target = new Set(ids);
+    for (let page = 1; ; page++) {
+      const r = await this.rows(id, sheetName, { page, size: 1000 });
+      const leftover = r.items.find((i) => target.has(i._id));
+      if (leftover) throw new AppError("REMOTE_UNAVAILABLE", `行删除后回读仍存在：${leftover._id}`);
+      if (!r.nextPage) break;
+    }
+    return { deleted: true as const, baseId: id, sheet: sheetName, rowIds: ids };
+  }
+
+  async deleteColumn(id: string, sheetName: string, columnName: string) {
+    const sheet = (await this.show(id)).tables.find((i) => i.name === sheetName);
+    if (!sheet) throw new AppError("NOT_FOUND", `未找到工作表：${sheetName}`);
+    const col = sheet.columns.find((c) => c.name === columnName);
+    if (!col) throw new AppError("NOT_FOUND", `未找到字段：${columnName}`);
+    await this.gw(id, "columns/", "DELETE", { table_name: sheetName, column: col.key });
+    if ((await this.show(id)).tables.find((i) => i.name === sheetName)?.columns.some((c) => c.key === col.key)) {
+      throw new AppError("REMOTE_UNAVAILABLE", `字段删除后回读仍存在：${columnName}`);
+    }
+    return { deleted: true as const, baseId: id, sheet: sheetName, column: columnName };
+  }
+
+  async deleteSheet(id: string, sheetName: string) {
+    const tables = (await this.show(id)).tables;
+    if (!tables.some((t) => t.name === sheetName)) throw new AppError("NOT_FOUND", `未找到工作表：${sheetName}`);
+    if (tables.length <= 1) throw new AppError("INVALID_INPUT", "工作表为表格内唯一工作表，无法删除");
+    await this.gw(id, "tables/", "DELETE", { table_name: sheetName });
+    if ((await this.show(id)).tables.some((t) => t.name === sheetName)) throw new AppError("REMOTE_UNAVAILABLE", `工作表删除后回读仍存在：${sheetName}`);
+    return { deleted: true as const, baseId: id, sheet: sheetName };
+  }
+
+  async deleteView(id: string, sheetName: string, viewName: string) {
+    const sheet = (await this.show(id)).tables.find((i) => i.name === sheetName);
+    if (!sheet) throw new AppError("NOT_FOUND", `未找到工作表：${sheetName}`);
+    if (!sheet.views.some((v) => v.name === viewName)) throw new AppError("NOT_FOUND", `未找到视图：${viewName}`);
+    await this.gw(id, `views/${pathPart(viewName)}/?table_name=${pathPart(sheetName)}`, "DELETE");
+    if ((await this.show(id)).tables.find((i) => i.name === sheetName)?.views.some((v) => v.name === viewName)) {
+      throw new AppError("REMOTE_UNAVAILABLE", `视图删除后回读仍存在：${viewName}`);
+    }
+    return { deleted: true as const, baseId: id, sheet: sheetName, view: viewName };
+  }
+
+  async upload(id: string, filePath: string, type: "file" | "image" = "file") {
+    const bytes = await readFile(filePath), name = basename(filePath);
+    if (!bytes.length) throw new AppError("INVALID_INPUT", "上传文件不能为空");
+    const base = await this.base(id);
+    const link = await this.web<{ upload_link: string; parent_path: string; img_relative_path: string; file_relative_path: string }>(
+      `/api/v2.1/workspace/${base.workspace_id}/dtable-asset-upload-link/?name=${pathPart(base.name)}`);
+    const relPath = type === "image" ? link.img_relative_path : link.file_relative_path;
+    const form = new FormData();
+    form.set("parent_dir", link.parent_path);
+    form.set("relative_path", relPath);
+    form.set("file", new Blob([bytes]), name);
+    const res = await this.fetch(`${link.upload_link}?ret-json=1`, { method: "POST", headers: { Referer: `${SITE}/` }, body: form });
+    const body = await res.text();
+    if (!res.ok) throw new AppError("REMOTE_UNAVAILABLE", `协同表格文件上传返回 HTTP ${res.status}`);
+    const parsed = z.array(z.object({ name: z.string().min(1), size: z.number(), id: z.string().optional() })).min(1).safeParse(JSON.parse(body));
+    if (!parsed.success) throw new AppError("REMOTE_SCHEMA_CHANGED", "协同表格文件上传响应格式变化");
+    const uploaded = parsed.data[0]!;
+    const url = `${SITE}/workspace/${base.workspace_id}/asset/${id}/${relPath}/${encodeURIComponent(uploaded.name)}`;
+    return {
+      baseId: id, type, name: uploaded.name, size: uploaded.size, url,
+      cellValue: type === "image" ? [url] : [{ name: uploaded.name, size: uploaded.size, type: "file", url }],
+    };
   }
 
   private async readWritten(id: string, sheet: string, updates: z.infer<typeof updatesInput>) {
@@ -369,11 +440,27 @@ export class TableAppClient {
       }
       const val = row[col.name];
       if (val === null || val === undefined || val === "") { if (f.is_required) throw new AppError("INVALID_INPUT", `请填写必填字段：${col.name}`); continue; }
-      if (col.type === "text" && typeof val === "string") {
-        row[col.name] = val.trim();
-        if (f.is_required && !row[col.name]) throw new AppError("INVALID_INPUT", `请填写必填字段：${col.name}`);
-      } else if (col.type === "date" && col.data?.format === "YYYY-MM-DD" && typeof val === "string") row[col.name] = parseCampusDate(val);
-      else throw new AppError("INVALID_INPUT", `当前表单提交支持文本及 YYYY-MM-DD 日期：${col.name}`);
+      if (["text", "long-text", "email", "url"].includes(col.type) && typeof val === "string") {
+        row[col.name] = col.type === "long-text" ? val : val.trim();
+        if (f.is_required && !String(row[col.name]).trim()) throw new AppError("INVALID_INPUT", `请填写必填字段：${col.name}`);
+      } else if (col.type === "date" && typeof val === "string") {
+        row[col.name] = col.data?.format === "YYYY-MM-DD" ? parseCampusDate(val) : val.trim();
+      } else if (col.type === "number" && typeof val === "number" && Number.isFinite(val)) {
+        row[col.name] = val;
+      } else if (col.type === "checkbox" && typeof val === "boolean") {
+        row[col.name] = val;
+      } else if (col.type === "single-select" && typeof val === "string") {
+        const opts = Array.isArray(col.data?.options) ? (col.data.options as Array<{ name?: string }>).map((o) => o.name).filter(Boolean) : [];
+        if (opts.length && !opts.includes(val)) throw new AppError("INVALID_INPUT", `${col.name} 可选值：${opts.join("、")}`);
+        row[col.name] = val;
+      } else if (col.type === "multiple-select" && Array.isArray(val) && val.every((x) => typeof x === "string")) {
+        const opts = Array.isArray(col.data?.options) ? (col.data.options as Array<{ name?: string }>).map((o) => o.name).filter(Boolean) : [];
+        const invalid = val.find((x) => opts.length && !opts.includes(x));
+        if (invalid) throw new AppError("INVALID_INPUT", `${col.name} 包含无效选项：${invalid}`);
+        row[col.name] = val;
+      } else {
+        throw new AppError("INVALID_INPUT", `当前表单提交字段值与列类型 ${col.type} 不匹配：${col.name}`);
+      }
     }
     for (const name of Object.keys(row)) if (!cols.some((c) => c.name === name && readback.shown_column_keys?.includes(c.key))) throw new AppError("INVALID_INPUT", `回读页须包含提交字段：${name}`);
     const before = new Set((await this.allRows(readbackPageId)).map((r) => r._id));

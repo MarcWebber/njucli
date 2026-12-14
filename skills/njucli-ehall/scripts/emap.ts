@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { extname } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename, extname } from "node:path";
 import { z } from "zod";
 import { AppError } from "../../../src/core/errors.js";
 import type { FetchLike, FetchResponse } from "../../../src/core/types.js";
+
+const ALLOWED_ATTACHMENT_EXTS = new Set([".doc", ".jpg", ".png", ".jpeg", ".bmp", ".docx", ".zip", ".rar", ".pdf", ".xls", ".xlsx", ".txt"]);
 
 export type Row = Record<string, unknown>;
 export const rowSchema = z.record(z.string(), z.unknown());
@@ -111,6 +114,15 @@ export async function readEHallAttachments(fetch: FetchLike, token: string, labe
     .safeParse(JSON.parse(await res.text()));
   if (!parsed.success) throw new AppError("REMOTE_SCHEMA_CHANGED", `${label}附件列表格式变化`);
   return parsed.data.items;
+}
+
+export async function readEHallAttachmentFiles(paths: string[] | undefined): Promise<Array<{ name: string; bytes: Buffer }>> {
+  return Promise.all((paths ?? []).map(async (p) => {
+    if (!ALLOWED_ATTACHMENT_EXTS.has(extname(p).toLowerCase())) throw new AppError("INVALID_INPUT", "附件格式不受支持");
+    const bytes = await readFile(p);
+    if (!bytes.length || bytes.length > 5242880) throw new AppError("INVALID_INPUT", "附件须为非空文件，大小在 5MB 以内");
+    return { name: basename(p), bytes };
+  }));
 }
 
 export async function uploadEHallAttachments(

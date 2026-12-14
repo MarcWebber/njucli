@@ -269,8 +269,22 @@
 | --- | --- |
 | `modules/apply/xsdcxgrrychjxxx.do` | `XSBH/TJ1=3/TJ2=3/TJ3=3/FHTJ=""`；返回开放申报的个人荣誉称号列表 |
 | `modules/apply/xsdcxysqrychxx.do` | `XSBH/XSBH1`；返回本人申请列表与 `SHZT/SHZT_DISPLAY` |
+| `commoncall/callQuery/T_RYCH_ZL-DATAMODEL-QUERY.do` | `requestParams={RYCHDM}`；查询荣誉称号模板与动态表单模式 `DZ_SFQYSQBSZ` |
+| `modules/apply/wysqjbxxbd.do` | `XSBH`；获取当前账号默认联系方式 |
+| `modules/studentApply/checkSubmitApply.do` | `requestParamStr={RYCHDM,PDXN,PDXQ,JE,DWDM}`；申报资格前置校验 |
 | `commoncall/callQuery/T_RYCH_GRPDXX-DATAMODEL-QUERY.do` | `requestParams={WID}`；读取申请详情、审核意见 `SHYJ` 与附件令牌 `FJ` |
 | `modules/apply/gjrychcxxygshzt.do` | `RYCHDM`；返回 `DQZTDM -> XBZTDM` 审批流转链路 |
-| `../emapcomponent/file/getUploadedAttachment/<FJ>.do` | 回读已上传佐证附件列表 |
+| `modules/studentApply/executeModeInfo.do` | `data={INDATA,MODE:"T_RYCH_GRPDXX",ACTIONTYPE,TYPE}`；`TYPE=0` 保存草稿，`TYPE=1` 正式提交 |
+| `modules/studentApply/getHonorInfo.do` / `backHonorApply.do` | `requestParamStr={WID,RYCH_TYPE:"1"}`；检查撤回资格并撤回已提交申请 |
+| `modules/studentApply/deleteHonorApply.do` | `requestParamStr={WID}`；删除本人 `SHZT=0` 草稿 |
+| `../emapcomponent/file/uploadTempFile.do` / `saveAttachment` / `getUploadedAttachment` | 上传、绑定（动态表单带 `authAppName=rychapp,authBeanName=rychFileOpAuthManager`）及回读附件 |
 
-开放称号列表、本人申请列表、详情与审批流转、附件列表均已通过实网验证。
+开放称号列表、模板查询、申请详情、撤回资格探测及资格预检预览已通过实网验证。
+
+## 研究生个人奖学金撤回与删除、个人资料更新、行程撤回
+
+| 能力 | 官方接口 | 说明 |
+| --- | --- | --- |
+| 奖学金撤回与删除 | `modules/scholarShipApply/getScholarShipInfo.do`、`backScholarShipApply.do`、`deleteScholarShipApplyFunc.do` | 传 `requestParamStr={WID}`，需 `--yes` 确认并回读核对 |
+| 个人资料修改 | `modules/infoStudent/saveStuExtendInfo.do` | 合并已有字段与更新字段并全量保留其余记录，提交前支持 `--dry-run` |
+| 假期行程撤回 | `modules/holiday/backApply.do` | 传 `data={WID}`，撤回当前已登记假期行程并回读 `getStuIndexPage` 状态 |

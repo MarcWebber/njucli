@@ -23,6 +23,7 @@ import { cleanHtml, defined, pickEnum, requiredText } from "../dist/src/core/gua
 import { optionalPositiveInteger } from "../dist/src/core/options.js";
 import { redact, redactText } from "../dist/src/core/redaction.js";
 import { evaluationWriteSchema } from "../dist/skills/njucli-ehall/scripts/evaluation.js";
+import { honorDraftSchema } from "../dist/skills/njucli-ehall/scripts/honor.js";
 import { classroomQuerySchema } from "../dist/skills/njucli-ehall/scripts/classrooms.js";
 import { scholarshipDraftSchema } from "../dist/skills/njucli-ehall/scripts/scholarship.js";
 
@@ -267,6 +268,9 @@ test("属性：高风险写操作确认门禁、核心校验函数与 MCP 安全
   assert.equal(scholarshipDraftSchema.safeParse({ awardId: "A1" }).success, false);
   assert.equal(scholarshipDraftSchema.safeParse({ applicationId: "APP1" }).success, false);
   assert.equal(scholarshipDraftSchema.safeParse({ applicationId: "APP1", reason: "ok" }).success, true);
+  assert.equal(honorDraftSchema.safeParse({ honorId: "H1" }).success, false);
+  assert.equal(honorDraftSchema.safeParse({ applicationId: "A1", honorId: "H1", reason: "ok" }).success, false);
+  assert.equal(honorDraftSchema.safeParse({ honorId: "H1", reason: "ok" }).success, true);
   assert.equal(evaluationWriteSchema.safeParse({ classId: "B1", teacherId: "T1", extraField: 1 }).success, false);
   assert.equal(classroomQuerySchema.safeParse({ campus: "1", period: "8-5" }).success, false);
   assert.equal(classroomQuerySchema.safeParse({ campus: "1", period: "5-8" }).success, true);
@@ -284,16 +288,35 @@ test("属性：高风险写操作确认门禁、核心校验函数与 MCP 安全
   try {
     await client.connect(transport);
     const { tools } = await client.listTools();
-    const byName = new Map(tools.map((tool) => [tool.name, tool]));
-    for (const writeTool of ["ehall_scholarship_submit", "ehall_eval_submit"]) {
-      const meta = byName.get(writeTool);
-      assert.ok(meta, `缺少 MCP 工具 ${writeTool}`);
+    assert.ok(tools.length <= 40, `期望聚合后 MCP 工具数 <= 40，实际 ${tools.length}`);
+    assert.ok(Buffer.byteLength(JSON.stringify(tools), "utf8") < 45000, "聚合后 MCP Schema 体积应小于 45KB");
+    for (const tool of tools) {
+      if (tool.name.endsWith("_read") || tool.name === "njucli_help") {
+        assert.equal(tool.annotations.readOnlyHint, true);
+        assert.equal(tool.annotations.destructiveHint, false);
+      } else if (tool.name.endsWith("_write")) {
+        assert.equal(tool.annotations.readOnlyHint, false);
+      }
+    }
+    const getHelp = async (action) => JSON.parse((await client.callTool({ name: "njucli_help", arguments: { action } })).content[0].text).data;
+    for (const writeAction of [
+      "ehall_scholarship_submit", "ehall_scholarship_withdraw", "ehall_scholarship_delete",
+      "ehall_honor_submit", "ehall_honor_withdraw", "ehall_honor_delete",
+      "ehall_eval_submit", "ehall_trip_withdraw",
+      "table_row_delete", "table_column_delete", "table_sheet_delete", "table_view_delete",
+    ]) {
+      const meta = await getHelp(writeAction);
       assert.equal(meta.annotations.readOnlyHint, false);
       assert.equal(meta.annotations.destructiveHint, true);
       assert.equal(meta.inputSchema.properties.confirmed.default, false);
     }
-    const itxiaCancel = byName.get("itxia_cancel");
-    assert.ok(itxiaCancel);
+    for (const partialAction of ["ehall_profile_update", "ehall_honor_save"]) {
+      const meta = await getHelp(partialAction);
+      assert.equal(meta.annotations.readOnlyHint, false);
+      assert.equal(meta.annotations.destructiveHint, true);
+    }
+    const itxiaCancel = await getHelp("itxia_cancel");
+    assert.equal(itxiaCancel.tool, "itxia_write");
     assert.equal(itxiaCancel.annotations.readOnlyHint, false);
     assert.equal(itxiaCancel.annotations.destructiveHint, true);
     assert.equal(itxiaCancel.inputSchema.properties.yes.const, true);

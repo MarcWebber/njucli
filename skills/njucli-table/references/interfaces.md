@@ -51,6 +51,8 @@ HTTP 会话缺失时，读取 `/accounts/login/?next=/external-apps/{appUuid}/` 
 | 行读取 | `GET rows/?table_name=&convert_keys=true&start=&limit=&view_name=` | 字段名作键，`_id` 标识行 |
 | 行新增 | `POST rows/`，`{table_name,rows}` | `inserted_row_count/row_ids:[{_id}]`，逐行读取 |
 | 行修改 | `PUT rows/`，`{table_name,updates:[{row_id,row}]}` | `GET rows/{id}/?table_name=&convert_keys=true` |
+| 行/字段/表/视图删除 | `DELETE rows/` / `columns/` / `tables/` / `views/{name}/` | 回读验证目标已移除 |
+| 资产上传 | `GET /api/v2.1/workspace/{ws}/dtable-asset-upload-link/?name=...` + `POST {upload_link}?ret-json=1` | 返回 `url` 与标准字段写入格式 `cellValue` |
 
 视图排序和分组使用 `column_key/sort_type`，筛选使用 `column_key/filter_predicate/filter_term`；输入字段名称由 metadata 转成 key。分页默认100行、最多1000行，满页提供 `nextPage`。新增和修改每批1–1000行。
 

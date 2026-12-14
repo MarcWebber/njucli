@@ -65,9 +65,12 @@ njucli ehall scholarship submit 申请编号 --format json
 njucli ehall scholarship submit 申请编号 --dry-run --format json
 # 向用户展示预览和 reviewUrl，询问是否提交；收到明确同意后执行：
 njucli ehall scholarship submit 申请编号 --yes --format json
+# 撤回已提交且下一节点尚未审批的申请，或删除未提交草稿：
+njucli ehall scholarship withdraw 申请编号 --yes --format json
+njucli ehall scholarship delete 申请编号 --yes --format json
 ```
 
-默认返回本人申请的奖种、学年、等级、金额、理由、附件、当前状态及 `reviewUrl`。`--dry-run` 优先采用预览模式。先向用户提供官网核对链接并询问是否提交，收到针对这份申请的明确同意后使用 `--yes`；通用“帮我申请”请求先进入草稿准备和确认流程。MCP `ehall_scholarship_submit` 对应参数为 `applicationId` 与 `confirmed`（默认 `false`）。
+默认返回本人申请的奖种、学年、等级、金额、理由、附件、当前状态及 `reviewUrl`。`--dry-run` 优先采用预览模式。先向用户提供官网核对链接并询问是否提交，收到针对这份申请的明确同意后使用 `--yes`；通用“帮我申请”请求先进入草稿准备和确认流程。MCP `ehall_scholarship_submit`、`ehall_scholarship_withdraw` 与 `ehall_scholarship_delete` 对应参数均为 `applicationId` 与 `confirmed`（默认 `false`）。
 
 正式提交接受本人 `SHZT=0` 的草稿，复用已保存的内容和附件。提交前核对身份及草稿状态；内容变化后重新预览并取得确认。成功结果包含目标申请的回读状态及官网链接。处理结果待确认时，先通过 `applications` 或 `application` 查询对应编号，再决定后续操作。
 

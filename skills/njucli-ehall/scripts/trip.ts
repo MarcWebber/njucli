@@ -106,6 +106,20 @@ export class EHallTripClient {
     }
   }
 
+  async withdrawTrip(confirmed = false) {
+    const { context, recordId } = await this.prepare();
+    if (context.status !== "submitted" || !recordId) throw new AppError("USER_ACTION_REQUIRED", "当前没有可撤回的已提交假期行程登记");
+    if (!confirmed) {
+      return {
+        withdrawn: false as const, recordId, holiday: context.holiday, records: context.records,
+        nextStep: "请向用户确认是否撤回当前假期行程登记；收到明确同意后执行 trip-withdraw --yes。",
+      };
+    }
+    await this.post("modules/holiday/backApply.do", { data: JSON.stringify({ WID: recordId }) });
+    const after = await this.custom("getStuIndexPage", {});
+    return { withdrawn: true as const, recordId, status: String(after.PAGE ?? "") };
+  }
+
   private async prepare() {
     const landing = await ehallFetch(this.fetch, ENTRY, undefined, "行程登记");
     if (new URL(landing.url).hostname !== new URL(BASE).hostname || !new URL(landing.url).pathname.startsWith(new URL(BASE).pathname)) {
@@ -124,7 +138,8 @@ export class EHallTripClient {
     if (!Array.isArray(models)) throw schema("表单模型");
     const basic = (await this.rows("cxxsjbxxdz", { XSBH: this.userId }))[0];
     if (!basic || req(basic, "XH") !== this.userId) throw schema("本人基本信息");
-    const current = index.PAGE === "YDJ" ? await this.registration(req(index.SQOBJ as Row, "WID")) : undefined;
+    const recordId = index.PAGE === "YDJ" ? req(index.SQOBJ as Row, "WID") : null;
+    const current = recordId ? await this.registration(recordId) : undefined;
     const cache = await readJsonFile<{ userId: string; contacts: Contacts }>(this.metadataPath);
     let defaults = mergeContacts(cache?.userId === this.userId ? cache.contacts : undefined, contactsFrom(basic), contactsFrom(current ?? {}));
     if (missingContacts(defaults).length) {
@@ -158,7 +173,7 @@ export class EHallTripClient {
       transportOptions: (await this.dictionary(models, "xsdjqxmxbd", "BY1")).map((r) => ({ id: req(r, "id"), name: req(r, "name") })),
     };
     await writeJsonFile(this.metadataPath, { userId: this.userId, contacts: defaults });
-    return { context, models };
+    return { context, models, recordId };
   }
 
   private async dictionary(models: Model[], model: string, name: string): Promise<(Choice & Row)[]> {

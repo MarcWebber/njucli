@@ -1,9 +1,7 @@
-import { readFile } from "node:fs/promises";
-import { basename, extname } from "node:path";
 import { z } from "zod";
 import { AppError } from "../../../src/core/errors.js";
 import type { FetchLike } from "../../../src/core/types.js";
-import { emapPage, emapQuery, postEHallForm, readEHallAttachments, readEHallStudentId, required as emapRequired, rowSchema, text, uploadEHallAttachments, type Row } from "./emap.js";
+import { emapPage, emapQuery, postEHallForm, readEHallAttachmentFiles, readEHallAttachments, readEHallStudentId, required as emapRequired, rowSchema, text, uploadEHallAttachments, type Row } from "./emap.js";
 
 export const SCHOLARSHIP_LINK = "https://ehall.nju.edu.cn/appShow?appId=5907343959144076";
 const ROOT = "https://ehallapp.nju.edu.cn/xxfw/sys/yjsjxjappnju", REFERER = `${ROOT}/*default/index.do`, id = z.string().trim().min(1);
@@ -124,13 +122,49 @@ export class ScholarshipClient {
     return { submitted: true, application: application(after.entry), reviewUrl: SCHOLARSHIP_LINK };
   }
 
+  async withdrawScholarship(applicationId: string, confirmed = false) {
+    await this.prepare();
+    const { entry } = await this.ownRecord(applicationId);
+    const info = await postEHallForm(this.fetch, `${ROOT}/modules/scholarShipApply/getScholarShipInfo.do`, REFERER, {
+      requestParamStr: JSON.stringify({ WID: applicationId }),
+    }, "奖学金");
+    const canWithdraw = Boolean((info.data as Row | undefined)?.hasback) && text(entry, "SHZT") !== "0";
+    if (!confirmed) {
+      return {
+        withdrawn: false as const, application: application(entry), canWithdraw, reviewUrl: SCHOLARSHIP_LINK,
+        nextStep: canWithdraw ? "请向用户确认是否撤回该奖学金申请；收到明确同意后执行 scholarship withdraw --yes。" : "当前申请状态暂不支持撤回，请核对审核节点。",
+      };
+    }
+    if (!canWithdraw) throw new AppError("INVALID_INPUT", `当前申请不可撤回；状态：${req(entry, "SHZT_DISPLAY")}`);
+    const res = await this.post("/modules/scholarShipApply/backScholarShipApply.do", { requestParamStr: JSON.stringify({ WID: applicationId }) });
+    if (res.returnCode !== "#E000000000000" || !res.data || String((res.data as Row).FLAG) !== "1") {
+      throw new AppError("USER_ACTION_REQUIRED", String((res.data as Row | undefined)?.MSG ?? "撤回未成功，请先查询申请状态"));
+    }
+    const after = await this.ownRecord(applicationId);
+    return { withdrawn: true as const, application: application(after.entry), reviewUrl: SCHOLARSHIP_LINK };
+  }
+
+  async deleteScholarship(applicationId: string, confirmed = false) {
+    await this.prepare();
+    const { entry, row } = await this.ownRecord(applicationId);
+    const canDelete = text(entry, "SHZT") === "0" && text(row, "SHZT") === "0";
+    if (!confirmed) {
+      return {
+        deleted: false as const, application: application(entry), canDelete, reviewUrl: SCHOLARSHIP_LINK,
+        nextStep: canDelete ? "删除草稿后不可恢复；请向用户确认后执行 scholarship delete --yes。" : "仅支持删除草稿（SHZT=0）；已提交申请请先撤回或通过官网核对。",
+      };
+    }
+    if (!canDelete) throw new AppError("INVALID_INPUT", `只允许删除本人草稿（SHZT=0）；当前状态：${req(entry, "SHZT_DISPLAY")}`);
+    const res = await this.post("/modules/scholarShipApply/deleteScholarShipApplyFunc.do", { requestParamStr: JSON.stringify({ WID: applicationId }) });
+    if (res.returnCode !== "#E000000000000") throw new AppError("REMOTE_UNAVAILABLE", "删除未确认成功，请先查询申请列表");
+    if ((await this.allApplications()).some((r) => text(r, "WID") === applicationId)) {
+      throw new AppError("REMOTE_SCHEMA_CHANGED", "删除请求已返回，但记录仍存在，请先查询列表确认");
+    }
+    return { deleted: true as const, applicationId, reviewUrl: SCHOLARSHIP_LINK };
+  }
+
   async saveScholarshipDraft(input: ScholarshipDraftInput, dryRun = false) {
-    const files = await Promise.all((input.attachments ?? []).map(async (p) => {
-      if (![".doc", ".jpg", ".png", ".jpeg", ".bmp", ".docx", ".zip", ".rar", ".pdf", ".xls", ".xlsx", ".txt"].includes(extname(p).toLowerCase())) throw new AppError("INVALID_INPUT", "附件格式不受支持");
-      const bytes = await readFile(p);
-      if (!bytes.length || bytes.length > 5242880) throw new AppError("INVALID_INPUT", "附件须为非空文件，大小在 5MB 以内");
-      return { name: basename(p), bytes };
-    }));
+    const files = await readEHallAttachmentFiles(input.attachments);
     await this.prepare();
     let data: Row, before: Row | undefined;
     if (input.applicationId) {

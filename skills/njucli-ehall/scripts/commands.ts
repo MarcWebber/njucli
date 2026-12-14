@@ -11,7 +11,7 @@ import { GraduateAcademicClient } from "./academic-client.js";
 import { ClassroomClient, classroomQuerySchema } from "./classrooms.js";
 import { EHALL_APPLICATION_STATES, EHALL_TASK_KINDS, EHallPortalClient, serviceLink } from "./client.js";
 import { EvaluationClient, evaluationWriteSchema } from "./evaluation.js";
-import { HonorClient } from "./honor.js";
+import { HonorClient, honorActionSchema, honorDraftSchema } from "./honor.js";
 import { EHallProfileClient, PROFILE_KINDS, profileInputSchema } from "./profile.js";
 import { ScholarshipClient, scholarshipDraftSchema, scholarshipSubmitSchema } from "./scholarship.js";
 import { COURSE_SELECTION_KINDS } from "./selection-client.js";
@@ -81,6 +81,17 @@ export function registerEHallCommands(program: Command, s: EHallServices, runtim
         ? `${data.plan.name}已保存并核对：${data.record.title}\n编号：${data.record.id}${data.plan.requiresReview ? "\n请在官网提交审核；当前结果表示资料已保存。" : ""}`
         : `${data.plan.name}预览通过：${data.plan.values.title}\n原有 ${data.plan.previousCount} 条记录将保留；附件 ${data.plan.attachments.length} 个。` };
     });
+  h(ehall.command("profile-update <kind> <id>").description("更新本人一条个人资料（保留其余记录并回读核对）")
+    .requiredOption("--input <file>", "更新字段的 JSON 文件").option("--attachment <file...>", "佐证材料文件，可提供多个")
+    .option("--dry-run", "校验修改并预览，正式记录和附件均不写入"),
+    async (kind: string, id: string, o: FormatOptions & { input: string; attachment?: string[]; dryRun?: boolean }) => {
+      const parsed = profileInputSchema.safeParse(JSON.parse(await readFile(o.input, "utf8")) as unknown);
+      if (!parsed.success) throw new AppError("INVALID_INPUT", "资料 JSON 应为字段对象，字段值使用文本、数值或布尔值");
+      const data = await run((r) => new EHallProfileClient(r).updateProfile(profileKind(kind), requiredText(id, "资料编号"), parsed.data, o.attachment, o.dryRun));
+      return { data, text: data.updated
+        ? `${data.plan.name}已更新并核对：${data.record.title}\n编号：${data.record.id}`
+        : `${data.plan.name}修改预览通过：${data.plan.id}\n附件 ${data.plan.attachments.length} 个。` };
+    });
   h(ehall.command("profile-remove <kind> <id>").description("删除本人维护的一条资料并回读核对"), async (kind: string, id: string) => {
     const data = await run((r) => new EHallProfileClient(r).removeProfile(profileKind(kind), id));
     return { data, text: `已删除并核对：${data.title}\n编号：${data.id}` };
@@ -119,6 +130,17 @@ export function registerEHallCommands(program: Command, s: EHallServices, runtim
       const data = await run((r) => new ScholarshipClient(r).submitScholarship(p.data.applicationId, p.data.confirmed));
       return { data, text: `${data.submitted ? "申请已提交并回读确认" : "申请提交预览"}\n核对链接：${data.reviewUrl}\n${JSON.stringify(data, null, 2)}` };
     });
+  for (const [name, desc, yesDesc, fn] of [
+    ["withdraw", "撤回可撤回的本人奖学金申请", "确认撤回奖学金申请", (c: ScholarshipClient, id: string, yes: boolean) => c.withdrawScholarship(id, yes)],
+    ["delete", "删除本人未提交的奖学金草稿（不可恢复）", "确认删除奖学金草稿", (c: ScholarshipClient, id: string, yes: boolean) => c.deleteScholarship(id, yes)],
+  ] as const) {
+    h(sch.command(`${name} <applicationId>`).description(desc).option("--yes", yesDesc).option("--dry-run", "仅预览并核对状态"),
+      async (applicationId: string, o: { yes?: boolean; dryRun?: boolean }) => {
+        const p = scholarshipSubmitSchema.safeParse({ applicationId, confirmed: Boolean(o.yes) && !o.dryRun });
+        if (!p.success) throw new AppError("INVALID_INPUT", "请提供有效的申请编号");
+        return json(await run<unknown>((r) => fn(new ScholarshipClient(r), p.data.applicationId, p.data.confirmed)));
+      });
+  }
 
   const evalCmd = ehall.command("eval").description("研究生网上评教查询、自动填写与提交");
   h(evalCmd.command("list").description("查询当前开放的待评教与已评教课程"), async () => {
@@ -153,12 +175,14 @@ export function registerEHallCommands(program: Command, s: EHallServices, runtim
     });
   }
 
-  const honor = ehall.command("honor").description("研究生荣誉称号查询与申请进度核对");
+  const honor = ehall.command("honor").description("研究生荣誉称号查询、草稿填报与确认提交");
   h(honor.command("list").description("查询当前开放的个人荣誉称号").option("--page <page>", "页码").option("--size <size>", "每页条数"),
     async (o: { page?: string; size?: string }) => {
       const data = await run((r) => new HonorClient(r).honors(optionalPositiveInteger(o.page, "--page"), optionalPositiveInteger(o.size, "--size")));
       return { data, text: data.items.map((i) => `${i.honorId} | ${i.name} | ${i.academicYear} | ${i.opensAt}~${i.closesAt}`).join("\n") || "当前无开放荣誉称号" };
     });
+  h(honor.command("form <honorId>").description("读取荣誉称号申报模板、默认联系方式与字段限制"),
+    async (honorId: string) => json(await run((r) => new HonorClient(r).honorForm(requiredText(honorId, "荣誉称号代码")))));
   h(honor.command("applications").description("查询本人荣誉称号申请与审核状态").option("--page <page>", "页码").option("--size <size>", "每页条数"),
     async (o: { page?: string; size?: string }) => {
       const data = await run((r) => new HonorClient(r).honorApplications(optionalPositiveInteger(o.page, "--page"), optionalPositiveInteger(o.size, "--size")));
@@ -166,6 +190,24 @@ export function registerEHallCommands(program: Command, s: EHallServices, runtim
     });
   h(honor.command("application <id>").description("查询本人荣誉称号申请详情、审批意见与附件"),
     async (id: string) => json(await run((r) => new HonorClient(r).honorApplication(requiredText(id, "申请编号")))));
+  h(honor.command("save").description("填写并保存个人荣誉称号草稿，保持未提交状态").requiredOption("--input <file>", "草稿 JSON 文件").option("--dry-run", "校验资格与内容，仅预览"),
+    async (o: { input: string; dryRun?: boolean }) => {
+      const input = await readJsonInput(o.input, honorDraftSchema, "荣誉称号草稿文件");
+      const data = await run((r) => new HonorClient(r).saveHonorDraft(input, Boolean(o.dryRun)));
+      return { data, text: `${data.saved ? `荣誉称号草稿已保存并回读确认\n核对链接：${data.reviewUrl}\n${data.nextStep}` : "荣誉称号草稿预览"}\n${JSON.stringify(data, null, 2)}` };
+    });
+  for (const [name, desc, yesDesc, fn] of [
+    ["submit", "预览或正式提交荣誉称号草稿（须 --yes 确认）", "确认正式提交荣誉称号申请", (c: HonorClient, id: string, yes: boolean) => c.submitHonor(id, yes)],
+    ["withdraw", "撤回可撤回的本人荣誉称号申请", "确认撤回荣誉称号申请", (c: HonorClient, id: string, yes: boolean) => c.withdrawHonor(id, yes)],
+    ["delete", "删除本人未提交的荣誉称号草稿（不可恢复）", "确认删除荣誉称号草稿", (c: HonorClient, id: string, yes: boolean) => c.deleteHonor(id, yes)],
+  ] as const) {
+    h(honor.command(`${name} <applicationId>`).description(desc).option("--yes", yesDesc).option("--dry-run", "仅预览并核对状态"),
+      async (applicationId: string, o: { yes?: boolean; dryRun?: boolean }) => {
+        const p = honorActionSchema.safeParse({ applicationId, confirmed: Boolean(o.yes) && !o.dryRun });
+        if (!p.success) throw new AppError("INVALID_INPUT", "请提供有效的申请编号");
+        return json(await run<unknown>((r) => fn(new HonorClient(r), p.data.applicationId, p.data.confirmed)));
+      });
+  }
 
   h(ehall.command("trip").description("查询研究生节假日行程登记、默认联系方式与缺失信息"), async () => {
     const data = await run((r, d) => new EHallTripClient(r, d).trip());
@@ -208,6 +250,8 @@ export function registerEHallCommands(program: Command, s: EHallServices, runtim
         ...data.plan.trips.flatMap((t) => t.stops.map((st) => `${st.from} 至 ${st.to}：${st.destination.name}，${st.address}，${st.transport.name}${st.serviceNumber ? ` ${st.serviceNumber}` : ""}`)),
       ].join("\n") };
     });
+  h(ehall.command("trip-withdraw").description("撤回已提交的当前假期行程登记（须 --yes 确认）").option("--yes", "确认撤回当前假期行程").option("--dry-run", "仅预览当前登记与撤回信息"),
+    async (o: { yes?: boolean; dryRun?: boolean }) => json(await run((r, d) => new EHallTripClient(r, d).withdrawTrip(Boolean(o.yes) && !o.dryRun))));
 
   h(ehall.command("services [query]").description("搜索可用服务入口"), async (query?: string) => {
     const data = await run((r) => new EHallPortalClient(r).services(query));
@@ -313,11 +357,18 @@ export function registerEHallTools(tool: McpTool, s: EHallServices): void {
   tool("ehall_profile_add", "新增本人个人资料并回读；dryRun 预览，attachments 为本地附件路径。", {
     kind: z.enum(PROFILE_KINDS), input: profileInputSchema, attachments: z.array(z.string().min(1)).optional(), dryRun: z.boolean().optional(),
   }, ({ kind, input, attachments, dryRun }) => run((r) => new EHallProfileClient(r).addProfile(kind, input, attachments, dryRun)), { destructiveHint: false });
+  tool("ehall_profile_update", "更新本人一条已有个人资料（保留其余记录并回读核对）；dryRun 仅预览。", {
+    kind: z.enum(PROFILE_KINDS), id: z.string().min(1), input: profileInputSchema, attachments: z.array(z.string().min(1)).optional(), dryRun: z.boolean().optional(),
+  }, ({ kind, id, input, attachments, dryRun }) => run((r) => new EHallProfileClient(r).updateProfile(kind, id, input, attachments, dryRun)), { destructiveHint: true });
   tool("ehall_profile_remove", "删除本人指定个人资料并回读。", { kind: z.enum(PROFILE_KINDS), id: z.string().min(1) }, ({ kind, id }) => run((r) => new EHallProfileClient(r).removeProfile(kind, id)), { destructiveHint: true });
   tool("ehall_scholarship_save", "保存本人奖学金草稿并回读；dryRun 预览，输入中的附件使用本地路径。", { input: scholarshipDraftSchema, dryRun: z.boolean().optional() },
     ({ input, dryRun }) => run((r) => new ScholarshipClient(r).saveScholarshipDraft(input, dryRun)), { destructiveHint: true });
   tool("ehall_scholarship_submit", "预览本人奖学金申请及官网链接；向用户展示并询问是否提交，收到明确同意后设置 confirmed=true 提交草稿并回读。", scholarshipSubmitSchema.shape,
     ({ applicationId, confirmed }) => run((r) => new ScholarshipClient(r).submitScholarship(applicationId, confirmed)), { destructiveHint: true });
+  tool("ehall_scholarship_withdraw", "预览或撤回可撤回的本人奖学金申请；收到明确同意后设置 confirmed=true。", scholarshipSubmitSchema.shape,
+    ({ applicationId, confirmed }) => run((r) => new ScholarshipClient(r).withdrawScholarship(applicationId, confirmed)), { destructiveHint: true });
+  tool("ehall_scholarship_delete", "预览或删除本人未提交的奖学金草稿；删除不可恢复，收到明确同意后设置 confirmed=true。", scholarshipSubmitSchema.shape,
+    ({ applicationId, confirmed }) => run((r) => new ScholarshipClient(r).deleteScholarship(applicationId, confirmed)), { destructiveHint: true });
   tool("ehall_eval_list", "查询当前开放的研究生网上评教课程列表及完成状态。", {}, () => run((r) => new EvaluationClient(r).evaluations()));
   tool("ehall_eval_history", "查询本人历年网上评教提交记录。", { termId: optionalTerm, ...paged }, ({ termId, page, pageSize }) => run((r) => new EvaluationClient(r).evaluationHistory(termId, page, pageSize)));
   tool("ehall_eval_show", "读取指定评教问卷结构、选项分值及已有填写内容。", {
@@ -329,10 +380,21 @@ export function registerEHallTools(tool: McpTool, s: EHallServices): void {
   tool("ehall_eval_submit", "预览或正式提交课程评教；向用户展示打分预览后设置 confirmed=true 提交并回读。", { ...evaluationWriteSchema.shape, confirmed: z.boolean().default(false) },
     ({ confirmed, ...input }) => run((r) => new EvaluationClient(r).submitEvaluation(input, confirmed)), { destructiveHint: true });
   tool("ehall_honor_list", "查询当前开放的个人研究生荣誉称号。", paged, ({ page, pageSize }) => run((r) => new HonorClient(r).honors(page, pageSize)));
+  tool("ehall_honor_form", "读取个人荣誉称号申报模板、默认联系方式与字数限制。", { honorId: z.string().min(1) }, ({ honorId }) => run((r) => new HonorClient(r).honorForm(honorId)));
   tool("ehall_honor_applications", "查询本人研究生荣誉称号申请列表与审核状态。", paged, ({ page, pageSize }) => run((r) => new HonorClient(r).honorApplications(page, pageSize)));
   tool("ehall_honor_application", "读取本人指定荣誉称号申请详情、审核意见、流转路径与附件。", { applicationId: z.string().min(1) }, ({ applicationId }) => run((r) => new HonorClient(r).honorApplication(applicationId)));
+  tool("ehall_honor_save", "校验资格并保存本人个人荣誉称号草稿并回读；dryRun 仅预览。", { input: honorDraftSchema, dryRun: z.boolean().optional() },
+    ({ input, dryRun }) => run((r) => new HonorClient(r).saveHonorDraft(input, dryRun)), { destructiveHint: true });
+  tool("ehall_honor_submit", "预览本人荣誉称号申请及官网链接；向用户展示并确认后设置 confirmed=true 提交草稿并回读。", honorActionSchema.shape,
+    ({ applicationId, confirmed }) => run((r) => new HonorClient(r).submitHonor(applicationId, confirmed)), { destructiveHint: true });
+  tool("ehall_honor_withdraw", "预览或撤回可撤回的本人荣誉称号申请；收到明确同意后设置 confirmed=true。", honorActionSchema.shape,
+    ({ applicationId, confirmed }) => run((r) => new HonorClient(r).withdrawHonor(applicationId, confirmed)), { destructiveHint: true });
+  tool("ehall_honor_delete", "预览或删除本人未提交的荣誉称号草稿；删除不可恢复，收到明确同意后设置 confirmed=true。", honorActionSchema.shape,
+    ({ applicationId, confirmed }) => run((r) => new HonorClient(r).deleteHonor(applicationId, confirmed)), { destructiveHint: true });
   tool("ehall_trip_submit", "提交本人假期行程登记并回读；dryRun 预览。", { input: tripInputSchema, dryRun: z.boolean().optional() },
     ({ input, dryRun }) => run((r, d) => new EHallTripClient(r, d).submitTrip(input, dryRun)), { destructiveHint: true });
+  tool("ehall_trip_withdraw", "预览或撤回当前已提交的假期行程登记；收到明确同意后设置 confirmed=true。", { confirmed: z.boolean().default(false) },
+    ({ confirmed }) => run((r, d) => new EHallTripClient(r, d).withdrawTrip(confirmed)), { destructiveHint: true });
   tool("ehall_export", "将指定学期课表保存为 ICS，覆盖本地输出文件。", { output: z.string().min(1), termId: optionalTerm }, ({ output, termId }) => s.export(output, termId), { destructiveHint: true });
   tool("ehall_terms", "列出可用学期。", {}, () => s.terms());
   tool("ehall_current_term", "查询当前学期。", {}, () => s.currentTerm());

@@ -134,10 +134,12 @@ export function createCli(runtime: CommandRuntime): Command {
   registerUpgradeCommand(program, runtime);
   mcpTools.push(tool => registerUpgradeTools(tool, runtime));
   program.command("mcp").description("启动 MCP stdio 服务")
-    .action(async () => {
+    .option("--domains <domains>", "仅挂载指定业务域（逗号分隔，如 ehall,box,table）")
+    .action(async (o: { domains?: string }) => {
+      const domains = o.domains?.split(",").map((d) => d.trim()).filter(Boolean);
       await startMcp("njucli", tool => {
         for (const register of mcpTools) register(tool);
-      });
+      }, domains?.length ? { domains } : undefined);
     });
   return addHelpActions(program);
 }

@@ -1,6 +1,6 @@
 ---
 name: njucli-ehall
-description: 查询南京大学教务与网上办事大厅 (e-Hall)，包括空闲教室、课表、成绩、考试、培养方案与日历导出，办理研究生选退课、网上评教、荣誉称号查询、行程填报、个人资料维护及奖学金草稿填写与确认后提交。
+description: 查询南京大学教务与网上办事大厅 (e-Hall)，包括空闲教室、课表、成绩、考试、培养方案与日历导出，办理研究生选退课、网上评教、荣誉称号填写/提交/撤回/删除、假期行程填报与撤回、个人资料维护与更新及奖学金全流程办理。
 ---
 
 # 教务与网上办事
@@ -29,6 +29,7 @@ njucli ehall classrooms today --campus 3 --period 5 --building 11 --format json
 - `njucli ehall profile --format json`：查询已有资料记录（省略 kind 返回所有开放栏目）。
 - `njucli ehall profile-fields <kind> --format json`：查询指定类别的表单字段和字典选项。
 - `njucli ehall profile-add <kind> --input <file> [--attachment <file>] --format json`：新增一条个人资料。
+- `njucli ehall profile-update <kind> <RECORD_ID> --input <file> [--attachment <file>] [--dry-run] --format json`：修改已有个人资料并保留其余记录。
 - `njucli ehall profile-remove <kind> <RECORD_ID> --format json`：删除指定资料记录。
 
 详细字段、验证逻辑与填写指引，请参阅 [个人资料填写](references/profile.md)。
@@ -81,6 +82,7 @@ njucli ehall link 应用ID --format json
 njucli ehall tasks --kind todo --format json
 njucli ehall applications --state active --format json
 njucli ehall trip --format json
+njucli ehall trip-withdraw --yes --format json
 ```
 
 应用 ID 来自 `services` 的 `appId`，用 `link` 获取官网入口。
@@ -97,6 +99,8 @@ njucli ehall scholarship applications --format json
 njucli ehall scholarship save --input ./draft.json --dry-run --format json
 njucli ehall scholarship save --input ./draft.json --format json
 njucli ehall scholarship submit 申请编号 --format json
+njucli ehall scholarship withdraw 申请编号 --yes --format json
+njucli ehall scholarship delete 申请编号 --yes --format json
 ```
 
 使用 `scholarship list`、`show` 和 `form` 查询奖种、等级及填写模板。先用 `save --dry-run` 预览，再保存本人 `SHZT=0` 的草稿并回读确认；支持申请理由、社会实践、科研创新说明、联系方式及首次附件上传。已有附件保留，替换和删除在官网办理。参数及验证范围见[奖学金填写](references/scholarship.md)。
@@ -129,10 +133,18 @@ njucli ehall eval submit --class 教学班ID --teacher 教师工号 --preset hig
 
 ```bash
 njucli ehall honor list --format json
+njucli ehall honor form 称号代码 --format json
 njucli ehall honor applications --format json
 njucli ehall honor application 申请编号 --format json
+njucli ehall honor save --input ./honor.json --dry-run --format json
+njucli ehall honor save --input ./honor.json --format json
+njucli ehall honor submit 申请编号 --yes --format json
+njucli ehall honor withdraw 申请编号 --yes --format json
+njucli ehall honor delete 申请编号 --yes --format json
 ```
 
-使用 `honor list` 查看当前开放申报的个人荣誉称号，`honor applications` 与 `honor application` 查询本人申请状态、审批节点、导师/学院审核意见与佐证附件。
+1. 先用 `honor list` 和 `honor form` 查询开放个人荣誉称号与表单模板、默认联系方式及字数限制；`honor applications` 与 `honor application` 查询本人申请状态、审批节点与附件。
+2. `honor save` 校验资格与输入后保存 `SHZT=0` 草稿（支持修改已有草稿及首次上传最多 3 个本地佐证材料），支持 `--dry-run` 预览。
+3. 使用不带 `--yes` 的 `honor submit` 展示提交预览与核对链接，确认后加 `--yes` 提交；`honor withdraw` 与 `honor delete` 分别办理已提交申请撤回与草稿删除（均需 `--yes` 或 MCP `confirmed=true`）。
 
 接口字段见[接口说明](references/interfaces.md)。
