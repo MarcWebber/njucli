@@ -22,6 +22,7 @@ const DOMAIN_LABELS: Record<string, string> = {
   library: '图书馆与研修间',
   lms: '智汇南雍教学平台',
   mail: '南京大学校园邮箱',
+  market: '南哪咸鱼公开帖文',
   pay: '校园卡余额与账单',
   se: '软件学院教学平台',
   self_service: '自助证明与云打印',

@@ -9,8 +9,12 @@ const NONE = "无";
 const bookingText = (b: SportsBookingSummary) => `${b.reservationDate}\t${b.reservationDetail ?? ""}\t${[b.campus, b.venue, b.site].filter(Boolean).join("/") || "地点未知"}\t${b.status}\t${b.bookingId}`;
 
 export function registerSportsCommands(program: Command, s: SportsServices, runtime: CommandRuntime): Command {
-  const sports = program.command("sports").description("体育场馆时段、本人预约与官方办理链接");
+  const sports = program.command("sports").description("体测成绩、体育场馆时段、本人预约与官方办理链接");
   const h = (cmd: Command, fn: (...a: any[]) => Promise<{ data: unknown; text: string }>) => handle(cmd, runtime, fn);
+  h(sports.command("fitness-results").description("查询本人历年体测成绩"), async () => {
+    const data = await s.fitnessResults();
+    return { data, text: JSON.stringify(data, null, 2) };
+  });
 
   h(sports.command("venues").description("列出体育场馆").option("--sport-id <id>", "运动类型 ID"), async (o: { sportId?: string }) => {
     const id = optionalPositiveInteger(o.sportId, "--sport-id");
@@ -57,6 +61,7 @@ export function registerSportsCommands(program: Command, s: SportsServices, runt
 
 export function registerSportsTools(tool: McpTool, s: SportsServices): void {
   const CAMPUS_DATE = z.string().min(1).describe("Campus-local date: today, tomorrow, or YYYY-MM-DD");
+  tool("sports_fitness_results", "查询本人历年体测成绩，保留官网项目名称、单项成绩和总分原文。", {}, () => s.fitnessResults());
   tool("sports_venues", "List NJU sports venues and reservable venue sites.", { sportTypeId: z.string().min(1).optional().describe("Optional numeric sport type ID") },
     ({ sportTypeId }) => s.run((c) => c.listVenues(sportTypeId)));
   tool("sports_slots", "List current availability for one sports venue site and date.", { venueSiteId: z.string().min(1).describe("Venue-site ID returned by sports_venues"), date: CAMPUS_DATE },

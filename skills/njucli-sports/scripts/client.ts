@@ -3,6 +3,7 @@ import type { SkillRuntime } from "../../../src/app/runtime.js";
 import { parseCampusDate } from "../../../src/core/dates.js";
 import { AppError } from "../../../src/core/errors.js";
 import type { FetchLike, FetchResponse } from "../../../src/core/types.js";
+import { fitnessResults } from "./fitness.js";
 
 export const SPORTS_API_BASE_URL = "https://ggtypt.nju.edu.cn/venue-server";
 // Public client constants observed in reference code; neither value is a user secret.
@@ -71,6 +72,7 @@ export function createSportsServices({ withBrowser }: SkillRuntime) {
   };
   return {
     run,
+    fitnessResults: () => withBrowser("sso", (s) => fitnessResults(s.request)),
     bookings: (page?: number, size?: number) => run((c) => c.listBookings(page, size)),
     reservationLink: async (venueSiteId: string, date: string) => ({
       url: `https://ggtypt.nju.edu.cn/venue/venue-reservation/${encodeURIComponent(venueSiteId)}`, venueSiteId, date: parseCampusDate(date),

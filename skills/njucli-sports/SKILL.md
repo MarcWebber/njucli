@@ -1,9 +1,19 @@
 ---
 name: njucli-sports
-description: 查询南京大学体育场馆、预约时段、本人订单和财务详情，返回官方预约及取消办理链接。用户涉及体育馆预约或 njucli sports 时使用。
+description: 查询南京大学体测成绩、体育场馆、预约时段、本人订单和财务详情，返回官方预约及取消办理链接。用户涉及体测、体质健康成绩、体育馆预约或 njucli sports 时使用。
 ---
 
-# 体育场馆
+# 体育与体测
+
+## 体测成绩
+
+```bash
+njucli sports fitness-results --format json
+```
+
+命令复用当前账号的统一认证，读取[我的体测成绩](https://ggtypt.nju.edu.cn/pft/myresult)。`items` 返回官网列出的全部学年，每条记录以官网表头为字段名，保留单项成绩、得分、等级、加分和总分原文；空白单元格保留为空字符串，总分“暂无”沿用官网状态。MCP 对应 `sports_fitness_results`。
+
+## 场馆登录
 
 需要登录时运行：`njucli auth login sports`。
 
