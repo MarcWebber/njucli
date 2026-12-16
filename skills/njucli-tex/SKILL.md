@@ -31,7 +31,7 @@ njucli tex upload PROJECT ./references.bib --version VERSION --format json
 `files` 列出项目文件，返回 `path` 与 `fileKey`。
 读取使用 `fileKey`；写入正文使用相对路径。
 
-编辑器需要处于自动同步模式。`tex write` 用本地输入替换远端全文。修改前先读取原文，在本地修改并保留任务之外的内容，再提交。结果不明确时，先用 `tex read` 核对。
+`tex write` 用本地输入替换远端全文并回读核对。修改前先读取原文，在本地修改并保留任务之外的内容，再提交。结果不明确时，先用 `tex read` 核对。
 
 `upload` 每次上传一个非隐藏文件到根目录，文件须小于 50 MiB，同名文件直接替换。插图可用 PNG、JPEG 或 PDF；SVG 先在本地转成 PDF。
 
