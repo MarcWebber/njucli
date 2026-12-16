@@ -106,7 +106,7 @@ export class BrowserSession {
       }
       options.multipart = multipart;
     } else if (init.body !== undefined && init.body !== null) {
-      options.data = init.body as string;
+      options.data = init.body instanceof Uint8Array ? Buffer.from(init.body) : init.body as string;
     }
     if (init.redirect === "manual") options.maxRedirects = 0;
 
@@ -148,17 +148,25 @@ export class BrowserSession {
   }
 
   async cookie(url: string, name: string): Promise<string | undefined> {
-    if ("pages" in this.context) return (await this.context.cookies(url)).find((cookie) => cookie.name === name)?.value;
+    return (await this.matchingCookies(url)).find((cookie) => cookie.name === name)?.value;
+  }
+
+  async cookieHeader(url: string): Promise<string> {
+    return (await this.matchingCookies(url)).map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
+  }
+
+  private async matchingCookies(url: string): Promise<Array<{ name: string; value: string }>> {
+    if ("pages" in this.context) return this.context.cookies(url);
     const target = new URL(url);
     const { cookies } = await this.context.storageState();
-    return cookies.find((cookie) => {
+    const now = Date.now() / 1000;
+    return cookies.filter((cookie) => {
       const domain = cookie.domain.replace(/^\./, "");
-      return cookie.name === name
-        && (target.hostname === domain || (cookie.domain.startsWith(".") && target.hostname.endsWith(`.${domain}`)))
+      return (target.hostname === domain || (cookie.domain.startsWith(".") && target.hostname.endsWith(`.${domain}`)))
         && (target.pathname === cookie.path || target.pathname.startsWith(cookie.path.endsWith("/") ? cookie.path : `${cookie.path}/`))
         && (!cookie.secure || target.protocol === "https:")
-        && (cookie.expires === -1 || cookie.expires > Date.now() / 1000);
-    })?.value;
+        && (cookie.expires === -1 || cookie.expires > now);
+    });
   }
 
   async login(url: string, isAuthenticated: (url: URL) => boolean): Promise<void> {
